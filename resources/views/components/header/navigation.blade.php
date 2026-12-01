@@ -352,8 +352,8 @@
                                 "
                                 x-bind:title="
                                     isDarkMode
-                                        ? @js(__('capell-frontend::generic.dark_mode'))
-                                        : @js(__('capell-frontend::generic.light_mode'))
+                                        ? @js(__('capell-frontend::generic.light_mode'))
+                                        : @js(__('capell-frontend::generic.dark_mode'))
                                 "
                             @endif
                         >
@@ -370,7 +370,9 @@
                                 {{ __('capell-frontend::generic.dark_mode') }}
                             </span>
 
-                            <span class="ms-auto">
+                            <span
+                                class="{{ $breakpoint->darkModeIconClasses() }}"
+                            >
                                 @svg('heroicon-o-sun', 'hidden h-4 w-4 md:h-5 md:w-5 dark:block')
                                 @svg('heroicon-o-moon', 'h-4 w-4 stroke-current md:h-5 md:w-5 dark:hidden')
                             </span>

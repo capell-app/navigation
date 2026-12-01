@@ -128,6 +128,14 @@ enum HeaderNavigationBreakpoint: string
         };
     }
 
+    /** Centres the icon in the round desktop button; the mobile row keeps it at the end. */
+    public function darkModeIconClasses(): string
+    {
+        return match ($this) {
+            self::Lg => 'ms-auto lg:ms-0', self::Xl => 'ms-auto xl:ms-0'
+        };
+    }
+
     public function mobileOnlyClass(): string
     {
         return match ($this) {

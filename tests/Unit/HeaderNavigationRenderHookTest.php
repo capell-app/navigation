@@ -28,10 +28,10 @@ use Livewire\Blaze\Blaze;
 use Spatie\LaravelData\DataCollection;
 use Symfony\Component\Process\Process;
 
-function navigationRenderedMenu(HeaderNavigationBreakpoint $breakpoint = HeaderNavigationBreakpoint::Lg): string
+function navigationRenderedMenu(HeaderNavigationBreakpoint $breakpoint = HeaderNavigationBreakpoint::Lg, bool $darkModeToggle = false): string
 {
     Blaze::disable();
-    $context = new FrontendContext(null, null, null, null, new Theme(['meta' => ['dark_mode_toggle' => false]]), [], null);
+    $context = new FrontendContext(null, null, null, null, new Theme(['meta' => ['dark_mode_toggle' => $darkModeToggle]]), [], null);
     $context->setFrontendData('runtimeManifest', FrontendRuntimeManifestData::forRenderingStrategy(RenderingStrategyEnum::FullLivewire));
     app()->instance(FrontendContextReader::class, $context);
     Frontend::clearResolvedInstance(FrontendContextReader::class);
@@ -70,6 +70,22 @@ it('renders both registered header scenarios with independent responsive menus',
     }
     expect($registry->renderAll(RenderHookLocation::HeaderAfter, scenario: 'unrelated', target: 'capell::header.index'))->toBe('');
 });
+
+it('centres the dark mode icon in the round desktop button and names the mode it switches to', function (HeaderNavigationBreakpoint $breakpoint, string $desktop): void {
+    $html = new RenderedHtml(navigationRenderedMenu($breakpoint, darkModeToggle: true));
+    $button = $html->element('//button[@*[name()="x-on:click"]="toggleDarkMode"]');
+    $iconWrapper = $html->element('//button[@*[name()="x-on:click"]="toggleDarkMode"]/span[.//svg]');
+    $iconClasses = preg_split('/\s+/', trim($iconWrapper->getAttribute('class'))) ?: [];
+
+    // The mobile row keeps the icon at the end; the round desktop button must not push it off centre.
+    expect($iconClasses)->toContain('ms-auto')->toContain($desktop . ':ms-0')
+        ->and($html->count('//button[@*[name()="x-on:click"]="toggleDarkMode"]//svg'))->toBe(2)
+        ->and(preg_replace('/\s+/', ' ', $button->getAttribute('x-bind:title')))
+        ->toBe(preg_replace('/\s+/', ' ', $button->getAttribute('x-bind:aria-label')));
+})->with([
+    'default header' => [HeaderNavigationBreakpoint::Lg, 'lg'],
+    'foundation header' => [HeaderNavigationBreakpoint::Xl, 'xl'],
+]);
 
 it('renders a labelled menu toggle whose controlled navigation exists', function (): void {
     $html = navigationRenderedMenu();
