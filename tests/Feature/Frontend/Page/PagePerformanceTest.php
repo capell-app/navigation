@@ -132,8 +132,10 @@ it('loads a large, deeply nested frontend page efficiently', function (): void {
         );
     }
 
+    // 35 = 31 before Core's baseline BreadcrumbList JSON-LD (#1635) plus the four reads it adds once per
+    // request: the served page's ancestors, their translations and URLs, and the language fallback chain.
     expect($queryCount)
-        ->toBeLessThanOrEqual(33, 'Query count exceeded: ' . $queryCount)
+        ->toBeLessThanOrEqual(35, 'Query count exceeded: ' . $queryCount)
         ->and($durationMs)
         ->toBeLessThan(2000, sprintf('Page load time exceeded: %sms', $durationMs));
 });

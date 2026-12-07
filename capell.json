@@ -37,6 +37,7 @@
     "contributes": [
         {
             "type": "admin-resource",
+            "label": "Menus",
             "class": "Capell\\Navigation\\Manifest\\NavigationAdminResourceContribution",
             "resourceClass": "Capell\\Navigation\\Filament\\Resources\\Navigations\\NavigationResource"
         },
@@ -127,6 +128,9 @@
             "checkClass": "Capell\\Navigation\\Health\\NavigationHealthCheck"
         }
     ],
+    "uninstall": {
+        "dataBehaviour": "keeps"
+    },
     "database": {
         "migrations": true,
         "settings": false,

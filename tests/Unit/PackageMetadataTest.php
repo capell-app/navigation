@@ -146,6 +146,7 @@ it('declares navigation extension surfaces and contribution contracts', function
         ->and($manifest['contributes'] ?? [])->toContain(
             [
                 'type' => 'admin-resource',
+                'label' => 'Menus',
                 'class' => NavigationAdminResourceContribution::class,
                 'resourceClass' => NavigationResource::class,
             ],
