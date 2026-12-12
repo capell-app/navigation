@@ -3,6 +3,9 @@
 declare(strict_types=1);
 
 return [
+    'show_in_menu' => 'Im Menü anzeigen',
+    'show_in_menu_none' => 'In keinem Menü',
+    'show_in_menu_missing' => 'Dieses Menü ist nicht mehr verfügbar. Wählen Sie ein anderes Menü oder keines.',
     'saved_items_check' => 'Gespeicherte Menüeinträge prüfen',
     'saved_items_scope' => 'Zeigt, wie jeder gespeicherte Eintrag für Besucher erscheint, die nicht angemeldet sind. Nicht gespeicherte Änderungen sind ausgeschlossen. Schließen Sie diese Prüfung und öffnen Sie sie nach dem Speichern oder nach dem Ändern eines Ziels erneut, um sie zu aktualisieren. Die Zeitplanung des Menüs und das Theme bestimmen weiterhin, wo und wann das Menü erscheint.',
     'saved_items_empty' => 'Es gibt keine gespeicherten Einträge zum Prüfen.',
@@ -77,10 +80,6 @@ return [
     'menu' => 'Menü',
     'menus' => 'Menüs',
     'navigations_empty' => 'Noch keine Menüs',
-    'navigations_empty_description' => 'Erstellen Sie ein Menü oder ändern Sie die Filter, um vorhandene Menüs zu sehen.',
-    'page_references' => 'Menüs mit dieser Seite',
-    'page_references_empty' => 'Diese Seite ist noch in keinem Menü enthalten',
-    'page_references_info' => 'Zeigt die Menüs, die bereits auf diese Seite verlinken. Um sie hinzuzufügen oder zu entfernen, bearbeiten Sie das Menü unter Menüs.',
     'purpose' => 'Wofür ist dieses Menü gedacht?',
     'purpose_custom' => 'Benutzerdefiniertes Menü',
     'purpose_custom_description' => 'Jedes andere Menü. Sie wählen den Schlüssel, den Ihr Theme anfordert.',
@@ -113,4 +112,7 @@ return [
     'visibility_guests' => 'Besucher, die nicht angemeldet sind',
     'visibility_role' => 'Besucher mit einer Rolle',
     'visibility_role_name' => 'Rolle',
+    'add_to_menu' => 'Zu einem Menü hinzufügen',
+    'in_menus' => 'In Menüs',
+    'in_menus_none' => 'In keinem Menü',
 ];

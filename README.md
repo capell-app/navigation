@@ -11,8 +11,8 @@ Every item can be shown to everyone, to guests, to signed-in visitors or to a ro
 Menus can be published at once or on a date you choose. Copying a site copies its menus and points the copies at the copied pages. When you edit a menu, a preview lists the pages and sites that can show it before you save.
 
 - **Price and availability:** Check current availability and price on the [Capell Marketplace listing](https://capell.app/marketplace/extensions/navigation).
-- **Licence:** Check the licence terms on the [Capell Marketplace listing](https://capell.app/marketplace/extensions/navigation).
-- **Requires:** `PHP ^8.4`, `capell-app/admin ^1.0.79`, `capell-app/core ^1.0.87`, `capell-app/frontend ^1.0.81`.
+- **Licence:** Published under MIT in `composer.json`.
+- **Requires:** `PHP ^8.4`, `capell-app/admin ^1.0.92`, `capell-app/core ^1.0.92`, `capell-app/frontend ^1.0.81`.
 - **Install:** `composer require capell-app/navigation`.
 
 ## Quick Start
@@ -32,7 +32,7 @@ The handle registry lets packages and themes contribute named menus without reac
 
 ## Limits And Pitfalls
 
-- Install the required Capell packages at the versions in `composer.json`: `capell-app/admin ^1.0.79`, `capell-app/core ^1.0.87`, `capell-app/frontend ^1.0.81`.
+- Install the required Capell packages at the versions in `composer.json`: `capell-app/admin ^1.0.92`, `capell-app/core ^1.0.92`, `capell-app/frontend ^1.0.81`.
 - Run migrations before opening package resources or public routes.
 - Keep public Blade and cached HTML free of authoring markers, model IDs, permissions, signed editor URLs, and lazy database queries.
 - Custom write integrations must preserve invalidation for `navigation` cache tags.
@@ -48,7 +48,7 @@ The handle registry lets packages and themes contribute named menus without reac
 - Create/edit navigation form on tablet (admin).
 - Create/edit navigation form on mobile (admin).
 - Site relation manager for navigations (admin).
-- Page form navigation tab (admin).
+- Page editor menus line (admin).
 - Landing page configuration tabs (admin).
 - Frontend menu output (frontend).
 - Navigation admin index with admin sidebar menu open (admin).

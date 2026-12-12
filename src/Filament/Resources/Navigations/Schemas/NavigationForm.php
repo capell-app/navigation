@@ -35,7 +35,9 @@ class NavigationForm implements FormConfigurator
             return $adminType::configure($configurator, $context);
         }
 
-        $rawState = $configurator->getRawState();
+        // A schema with no state path (such as the list page's own form, built when one of its
+        // table actions is resolved) has no form state of its own to read.
+        $rawState = filled($configurator->getStatePath()) ? $configurator->getRawState() : [];
         $state = $rawState instanceof Arrayable ? $rawState->toArray() : $rawState;
         $typeId = $state['blueprint_id'] ?? null;
 

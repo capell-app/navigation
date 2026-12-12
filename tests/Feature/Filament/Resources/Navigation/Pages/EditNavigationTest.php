@@ -344,7 +344,7 @@ it('checks saved targets on the real form and agrees with anonymous rendered nav
     $publicDom = HTMLDocument::createFromString((string) $public, LIBXML_NOERROR, 'UTF-8');
     expect($publicDom->querySelectorAll('nav a')->length)->toBe(1)
         ->and($publicDom->querySelector('nav a')?->getAttribute('href'))->toEndWith('/ready')
-        ->and((string) $public)->not->toContain('data-availability', 'Confidential target title', 'Hidden item');
+        ->and((string) $public)->not->toContain('data-availability')->not->toContain('Confidential target title')->not->toContain('Hidden item');
 
     $scheduled->update(['visible_from' => now()->subMinute()]);
     $disabled->pageUrls()->update(['status' => true]);

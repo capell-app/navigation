@@ -44,11 +44,11 @@ This guide is for editors who build site menus and owners deciding how menus are
 
 ### How to see which menus contain a page
 
-1. Open the page you want to control.
-2. Go to its navigation tab.
-3. Review the menus that already contain the page. The list is read-only; to add or remove the page, edit the menu under **Menus**.
+1. Open the page.
+2. In the sidebar, **In menus** names the menus that link to it, or says it is in none.
+3. To add the page to a menu or take it out, choose **Add to menu** or a menu's name, and edit the menu there.
 
-![An editor controls page-level navigation options from the page form.](screenshots/page-form-navigation-tab.png)
+![The page editor sidebar names the menus that link to the page.](screenshots/page-form-navigation-tab.png)
 
 ## Rolling out Navigation (for owners)
 

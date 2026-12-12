@@ -8,12 +8,11 @@ use Capell\Navigation\Filament\Extenders\NavigationPageSchemaExtender;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Schema;
 
-it('adds the navigation tab to page schemas', function (): void {
+it('adds no tab to page schemas', function (): void {
     $tabs = [Tab::make('existing')];
     $extended = new NavigationPageSchemaExtender()->extendTabs(Schema::make()->model(Page::class), $tabs);
 
-    expect($extended)->toHaveCount(2)
-        ->and($extended[0])->toBe($tabs[0]);
+    expect($extended)->toBe($tabs);
 });
 
 it('preserves tabs for models outside the page hierarchy', function (): void {

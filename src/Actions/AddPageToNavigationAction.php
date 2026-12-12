@@ -8,22 +8,34 @@ use Capell\Core\Contracts\Pageable;
 use Capell\Navigation\Data\NavigationItemData;
 use Capell\Navigation\Enums\NavigationItemType;
 use Capell\Navigation\Models\Navigation;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Lorisleiva\Actions\Concerns\AsFake;
 use Lorisleiva\Actions\Concerns\AsObject;
 use Spatie\LaravelData\DataCollection;
 
 /**
- * @method static void run(Pageable $page, Navigation $navigation, ?string $label = null)
+ * @method static void run(Pageable $page, Navigation $navigation, ?string $label = null, ?Authenticatable $actor = null)
  */
 class AddPageToNavigationAction
 {
     use AsFake;
     use AsObject;
 
-    public function handle(Pageable $page, Navigation $navigation, ?string $label = null): void
+    /**
+     * Pass the person asking as $actor when a person, not the system, chose the menu: the
+     * page is then added only when they may update that menu.
+     */
+    public function handle(Pageable $page, Navigation $navigation, ?string $label = null, ?Authenticatable $actor = null): void
     {
+        throw_if(
+            $actor instanceof Authenticatable && ! Gate::forUser($actor)->allows('update', $navigation),
+            AuthorizationException::class,
+        );
+
         DB::transaction(function () use ($label, $navigation, $page): void {
             if ($navigation->getKey() === null) {
                 return;

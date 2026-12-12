@@ -6,6 +6,7 @@ namespace Capell\Navigation\Filament\Resources\Navigations\Pages;
 
 use Capell\Admin\Filament\Actions\CreateAction;
 use Capell\Admin\Filament\Concerns\HasSiteTableFilterTabs;
+use Capell\Admin\Filament\ListKit\ListKit;
 use Capell\Core\Support\Permissions\SiteAccess;
 use Capell\Navigation\Filament\Resources\Navigations\NavigationResource;
 use Capell\Navigation\Models\Navigation;
@@ -53,6 +54,18 @@ class ListNavigations extends ListRecords
         }
 
         return $tabs;
+    }
+
+    #[Override]
+    public function getHeaderWidgetsColumns(): int|array
+    {
+        return 1;
+    }
+
+    #[Override]
+    protected function getHeaderWidgets(): array
+    {
+        return ListKit::headerWidgets(static::getResource());
     }
 
     #[Override]

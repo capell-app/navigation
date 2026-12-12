@@ -9,6 +9,9 @@ use Capell\Admin\Enums\NavigationGroupEnum;
 use Capell\Admin\Filament\Concerns\HasConfiguredForm;
 use Capell\Admin\Filament\Concerns\HasConfiguredTable;
 use Capell\Admin\Filament\Concerns\HasNavigationBadge;
+use Capell\Admin\Filament\ListKit\Contracts\DeclaresListKit;
+use Capell\Admin\Filament\ListKit\ListKitChart;
+use Capell\Admin\Filament\ListKit\ListKitTile;
 use Capell\Admin\Support\SiteScope;
 use Capell\Navigation\Filament\Resources\Navigations\Pages\CreateNavigation;
 use Capell\Navigation\Filament\Resources\Navigations\Pages\EditNavigation;
@@ -28,7 +31,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Override;
 
-class NavigationResource extends Resource
+class NavigationResource extends Resource implements DeclaresListKit
 {
     use HasConfiguredForm;
     use HasConfiguredTable;
@@ -114,6 +117,94 @@ class NavigationResource extends Resource
             ->withoutGlobalScopes([
                 SoftDeletingScope::class,
             ]);
+    }
+
+    /**
+     * The menus the list shows the actor: their sites only, without deleted menus (the
+     * table hides them until the deleted filter is used) and without menus of a deleted site.
+     *
+     * @return Builder<Model>
+     */
+    #[Override]
+    public static function listKitQuery(): Builder
+    {
+        return static::getEloquentQuery()
+            ->setEagerLoads([])
+            ->whereNull((new Navigation)->qualifyColumn('deleted_at'))
+            ->where(
+                fn (Builder $query): Builder => $query->whereNull('site_id')->orWhereHas('site'),
+            );
+    }
+
+    #[Override]
+    public static function listKitTiles(): array
+    {
+        return [
+            ListKitTile::make('total')
+                ->label(__('capell-navigation::navigation.list_kit.total'))
+                ->icon('heroicon-o-bars-3'),
+            ListKitTile::make('live')
+                ->label(__('capell-navigation::navigation.list_kit.live'))
+                ->icon('heroicon-o-signal')
+                ->color('success')
+                ->query(fn (Builder $query): Builder => static::whereLive($query))
+                ->filters(['publish_state' => ['value' => 'live']]),
+            ListKitTile::make('not_live')
+                ->label(__('capell-navigation::navigation.list_kit.not_live'))
+                ->icon('heroicon-o-eye-slash')
+                ->color('warning')
+                ->query(fn (Builder $query): Builder => static::whereNotLive($query))
+                ->filters(['publish_state' => ['value' => 'not_live']]),
+            ListKitTile::make('empty')
+                ->label(__('capell-navigation::navigation.list_kit.empty'))
+                ->icon('heroicon-o-inbox')
+                ->color('gray')
+                ->query(fn (Builder $query): Builder => static::whereEmpty($query))
+                ->filters(['empty' => ['isActive' => true]]),
+        ];
+    }
+
+    #[Override]
+    public static function listKitChart(): ?ListKitChart
+    {
+        return null;
+    }
+
+    /**
+     * Menus visitors can see now: published and not yet expired.
+     *
+     * @param  Builder<Model>  $query
+     * @return Builder<Model>
+     */
+    public static function whereLive(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $query): Builder => $query->publishedDate());
+    }
+
+    /**
+     * Menus visitors cannot see: drafts, scheduled menus and expired menus.
+     *
+     * @param  Builder<Model>  $query
+     * @return Builder<Model>
+     */
+    public static function whereNotLive(Builder $query): Builder
+    {
+        return $query->whereNot(fn (Builder $query): Builder => $query->publishedDate());
+    }
+
+    /**
+     * Menus with no items yet.
+     *
+     * @param  Builder<Model>  $query
+     * @return Builder<Model>
+     */
+    public static function whereEmpty(Builder $query): Builder
+    {
+        $column = (new Navigation)->qualifyColumn('items');
+
+        return $query->where(
+            fn (Builder $query): Builder => $query->whereNull($column)->orWhereJsonLength($column, 0),
+        );
     }
 
     #[Override]

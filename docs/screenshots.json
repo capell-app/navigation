@@ -105,28 +105,24 @@
         },
         {
             "id": "page-form-navigation-tab",
-            "title": "Page form navigation tab.",
+            "title": "Page editor menus line.",
             "package": "navigation",
             "surface": "admin",
             "targetType": "admin-surface",
             "target": "/screenshot-fixtures/navigation/page",
             "url": "/screenshot-fixtures/navigation/page",
-            "waitFor": "[role=\"tabpanel\"]:has-text(\"Screenshot main menu\")",
+            "waitFor": ".capell-page-in-menus:has-text(\"Screenshot main menu\")",
             "required": true,
             "notes": "Disposable fixture prepares real package records and opens the claimed installed component. Browser capture remains required.",
-            "useCase": "An editor controls page-level navigation metadata from the page form.",
+            "useCase": "An editor sees which menus link to a page from the page editor sidebar.",
             "screenshotPath": "packages/navigation/docs/screenshots/page-form-navigation-tab.png",
             "darkScreenshotPath": "packages/navigation/docs/screenshots/page-form-navigation-tab-dark.png",
             "scenario": "frontend-page",
             "user": "admin",
             "beforeWait": [
                 {
-                    "type": "click",
-                    "selector": "[role=\"tab\"]:has-text(\"Navigation\")"
-                },
-                {
                     "type": "scrollIntoView",
-                    "selector": "[role=\"tabpanel\"]:has-text(\"Screenshot main menu\")",
+                    "selector": ".capell-page-in-menus",
                     "block": "center"
                 }
             ],

@@ -3,145 +3,106 @@
 declare(strict_types=1);
 
 use Capell\Admin\Filament\Resources\Pages\PageResource;
-use Capell\Core\Models\Language;
+use Capell\Admin\Filament\Resources\Pages\Pages\EditPage;
 use Capell\Core\Models\Page;
 use Capell\Core\Models\Site;
 use Capell\Navigation\Enums\NavigationItemType;
-use Capell\Navigation\Filament\Components\Forms\NavigationSelect;
-use Capell\Navigation\Filament\Components\Forms\Page\Tab\NavigationTab;
+use Capell\Navigation\Filament\Extenders\NavigationPageSchemaExtender;
+use Capell\Navigation\Filament\Resources\Navigations\NavigationResource;
 use Capell\Navigation\Models\Navigation;
 use Capell\Tests\Support\Concerns\CreatesAdminUser;
-use Filament\Schemas\Components\Text;
-use Filament\Schemas\Concerns\InteractsWithSchemas;
-use Filament\Schemas\Contracts\HasSchemas;
+use Filament\Schemas\Components\Group;
+use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Schema;
-use Illuminate\Contracts\Support\Htmlable;
-use Livewire\Component;
+use Illuminate\Routing\RouteCollection;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\URL;
+use Livewire\Livewire;
 
 use function Pest\Laravel\get;
 
 uses(CreatesAdminUser::class)
     ->group('navigation');
 
-test('page edit renders linked navigations with language flags without requiring flag blade components', function (): void {
-    test()->actingAsAdmin();
-
-    $language = Language::factory()->create([
-        'name' => 'French',
-        'code' => 'fr',
-        'flag' => 'fr',
-    ]);
-
-    $site = Site::factory()->language($language)->withTranslations()->create();
-    $page = Page::factory()->site($site)->create();
-
-    $navigation = Navigation::factory()
-        ->site($site)
-        ->language($language)
-        ->items([
-            [
-                'type' => NavigationItemType::Page->value,
-                'data' => [
-                    'pageable_id' => $page->getKey(),
-                    'pageable_type' => $page->getMorphClass(),
-                ],
-                'children' => [],
-            ],
-        ])
-        ->create([
-            'name' => 'Main menu',
-        ]);
-
-    get(PageResource::getUrl('edit', ['record' => $page]))
-        ->assertOk()
-        ->assertSee('Main menu')
-        ->assertSee('FR');
-});
-
-test('page navigation authoring components require a page record', function (): void {
-    $page = Page::factory()->createOne();
-    $tab = NavigationTab::make();
-    $schema = Schema::make()->model(Page::class)->components([$tab]);
-    $schema->getComponents(withHidden: true);
-
-    expect($tab->isVisible())->toBeFalse();
-
-    $schema->record($page);
-    expect($tab->isVisible())->toBeTrue();
-});
-
-/**
- * @return array{NavigationSelect, Schema}
- */
-function pageNavigationReferenceSelect(Page $page): array
+function pageMenusNavigation(Site $site, Page $page, string $name): Navigation
 {
-    $host = new class extends Component implements HasSchemas
-    {
-        use InteractsWithSchemas;
-
-        /** @var array<string, mixed> */
-        public array $data = [];
-    };
-    $schema = Schema::make($host)->model(Page::class)->record($page)->statePath('data')->operation('edit')->components([NavigationTab::make()]);
-    $schema->fill();
-
-    $select = collect($schema->getFlatComponents(withHidden: true))
-        ->first(fn (mixed $component): bool => $component instanceof NavigationSelect);
-
-    assert($select instanceof NavigationSelect);
-
-    return [$select, $schema];
-}
-
-test('page navigation selector reflects only the menus that already contain the page and is read only', function (): void {
-    $site = Site::factory()->withTranslations()->create();
-    $page = Page::factory()->site($site)->create();
-    $otherPage = Page::factory()->site($site)->create();
-
-    $containing = Navigation::factory()
+    return Navigation::factory()
         ->site($site)
         ->items([[
             'type' => NavigationItemType::Page->value,
             'data' => ['pageable_id' => $page->getKey(), 'pageable_type' => $page->getMorphClass()],
             'children' => [],
         ]])
-        ->create(['name' => 'Containing menu']);
-    $unrelated = Navigation::factory()
-        ->site($site)
-        ->items([[
-            'type' => NavigationItemType::Page->value,
-            'data' => ['pageable_id' => $otherPage->getKey(), 'pageable_type' => $otherPage->getMorphClass()],
-            'children' => [],
-        ]])
-        ->create(['name' => 'Unrelated menu']);
+        ->create(['name' => $name]);
+}
 
-    [$select, $schema] = pageNavigationReferenceSelect($page);
+test('the page editor sidebar names the menus that link to the page, with a link to add it to a menu', function (): void {
+    test()->actingAsAdmin();
+    $site = Site::factory()->withTranslations()->create();
+    $page = Page::factory()->site($site)->create();
+    $otherPage = Page::factory()->site($site)->create();
+    $main = pageMenusNavigation($site, $page, 'Main menu');
+    pageMenusNavigation($site, $page, 'Footer menu');
+    pageMenusNavigation($site, $otherPage, 'Unrelated menu');
 
-    expect($select->isDisabled())->toBeTrue()
-        ->and($select->getOptions())->toHaveCount(1)
-        ->and(array_values($select->getOptions())[0])->toContain('Containing menu')->not->toContain('Unrelated menu')
-        ->and($select->getState())->toBe([$containing->getKey()])
-        ->and($select->getState())->not->toContain($unrelated->getKey())
-        ->and($schema->getState())->not->toHaveKey('page_navigations');
+    get(PageResource::getUrl('edit', ['record' => $page]))
+        ->assertOk()
+        ->assertSeeInOrder([__('capell-navigation::generic.in_menus'), 'Footer menu', 'Main menu', __('capell-navigation::generic.add_to_menu')])
+        ->assertSee(NavigationResource::getUrl('edit', ['record' => $main]), escape: false)
+        ->assertSee(NavigationResource::getUrl('index'), escape: false)
+        ->assertDontSee('Unrelated menu')
+        ->assertDontSee(__('capell-navigation::generic.in_menus_none'));
 });
 
-test('page navigation selector describes existing references rather than promising to add the page', function (): void {
-    $page = Page::factory()->createOne();
+test('the page editor sidebar says when no menu links to the page', function (): void {
+    test()->actingAsAdmin();
+    $page = Page::factory()->create();
 
-    [$select] = pageNavigationReferenceSelect($page);
-    $helperComponents = $select->getChildSchema(NavigationSelect::BELOW_CONTENT_SCHEMA_KEY)?->getComponents() ?? [];
-    $helper = collect($helperComponents)
-        ->map(function (mixed $component): string {
-            $content = $component instanceof Text ? $component->getContent() : null;
+    get(PageResource::getUrl('edit', ['record' => $page]))
+        ->assertOk()
+        ->assertSeeInOrder([__('capell-navigation::generic.in_menus'), __('capell-navigation::generic.in_menus_none'), __('capell-navigation::generic.add_to_menu')]);
+});
 
-            return $content instanceof Htmlable ? $content->toHtml() : (string) $content;
-        })
-        ->implode(' ');
+test('the page editor still opens when its panel does not register the menu editor', function (): void {
+    test()->actingAsAdmin();
+    $site = Site::factory()->withTranslations()->create();
+    $page = Page::factory()->site($site)->create();
+    pageMenusNavigation($site, $page, 'Main menu');
+    $menuEditorRoutes = NavigationResource::getRouteBaseName() . '.';
 
-    expect($helper)->not->toBe('')
-        ->and($helper)->not->toContain('Add page to Navigation')
-        ->and($helper)->toBe(__('capell-navigation::generic.page_references_info'))
-        ->and($select->getLabel())->toBe(__('capell-navigation::generic.page_references'))
-        ->and($select->getPlaceholder())->toBe(__('capell-navigation::generic.page_references_empty'))
-        ->and($select->getState())->toBe([]);
+    // The panel an application runs the page editor in may leave the menu editor out.
+    $routes = new RouteCollection;
+    foreach (Route::getRoutes()->getRoutes() as $route) {
+        if (! str_starts_with((string) $route->getName(), $menuEditorRoutes)) {
+            $routes->add($route);
+        }
+    }
+    Route::setRoutes($routes);
+    URL::setRoutes($routes);
+
+    Livewire::test(EditPage::class, ['record' => $page->getRouteKey()])
+        ->assertOk()
+        ->assertSeeInOrder([__('capell-navigation::generic.in_menus'), 'Main menu'])
+        ->assertDontSee(__('capell-navigation::generic.add_to_menu'));
+});
+
+test('navigation adds no page editor tab, only the sidebar line, and only for a saved page', function (): void {
+    $extender = resolve(NavigationPageSchemaExtender::class);
+    $tab = Tab::make('Existing');
+    $schema = Schema::make()->model(Page::class);
+
+    $sidebar = $extender->extendSidebarComponents($schema);
+
+    expect($extender->extendTabs($schema, [$tab]))->toBe([$tab])
+        ->and($sidebar)->toHaveCount(1)
+        ->and($sidebar[0])->toBeInstanceOf(Group::class);
+
+    $schema->components($sidebar);
+    $schema->getComponents(withHidden: true);
+
+    expect($sidebar[0]->isVisible())->toBeFalse();
+
+    $schema->record(Page::factory()->createOne());
+    expect($sidebar[0]->isVisible())->toBeTrue()
+        ->and($extender->extendSidebarComponents(Schema::make()->model(Site::class)))->toBe([]);
 });

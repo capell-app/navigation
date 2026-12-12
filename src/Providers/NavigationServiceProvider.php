@@ -4,15 +4,18 @@ declare(strict_types=1);
 
 namespace Capell\Navigation\Providers;
 
+use Capell\Admin\Contracts\Extenders\NewPageFormExtender;
 use Capell\Admin\Data\AdminSurfaceContributionData;
 use Capell\Admin\Enums\SchemaExtenderEnum;
 use Capell\Admin\Facades\CapellAdmin;
 use Capell\Core\Actions\Install\RegisterCommandsInCurrentProcessAction;
 use Capell\Core\Contracts\SiteSpec\SiteSpecApplier;
 use Capell\Core\Contracts\SiteSpec\SiteSpecExporter;
+use Capell\Core\Data\BlueprintSubjectDescriptorData;
 use Capell\Core\Data\PageTypeData;
 use Capell\Core\Data\Rendering\RenderHookContext;
 use Capell\Core\Data\VendorAssetData;
+use Capell\Core\Enums\BlueprintGroupEnum;
 use Capell\Core\Events\PageDeleted;
 use Capell\Core\Events\PageSaved;
 use Capell\Core\Events\PageUrlChanged;
@@ -43,6 +46,7 @@ use Capell\Navigation\Contracts\NavigationNamesResolver;
 use Capell\Navigation\Contracts\NavigationPageSyncer;
 use Capell\Navigation\Enums\HeaderNavigationBreakpoint;
 use Capell\Navigation\Enums\NavigationConfiguratorTypeEnum;
+use Capell\Navigation\Filament\Extenders\NavigationNewPageFormExtender;
 use Capell\Navigation\Filament\Extenders\NavigationPageSchemaExtender;
 use Capell\Navigation\Filament\Extenders\NavigationSiteExtender;
 use Capell\Navigation\Filament\Resources\Navigations\NavigationResource;
@@ -161,6 +165,9 @@ final class NavigationServiceProvider extends ServiceProvider
     {
         $this->registerSchemaExtender(SchemaExtenderEnum::Page->value, NavigationPageSchemaExtender::class);
         $this->registerSchemaExtender(SchemaExtenderEnum::Site->value, NavigationSiteExtender::class);
+        if (! $this->app->bound(NavigationNewPageFormExtender::class)) {
+            $this->registerSchemaExtender(NewPageFormExtender::TAG, NavigationNewPageFormExtender::class);
+        }
 
         return $this;
     }
@@ -185,6 +192,14 @@ final class NavigationServiceProvider extends ServiceProvider
 
         resolve(PackageSurfaceRegistrar::class)->pageType($type);
         CapellCore::registerPageType($type);
+        // Navigation blueprints are stored with this subject key; without it the Blueprints list calls them unavailable.
+        resolve(PackageSurfaceRegistrar::class)->blueprintSubject(new BlueprintSubjectDescriptorData(
+            key: 'navigation',
+            label: 'Navigation',
+            modelClass: Navigation::class,
+            ownerPackage: self::$packageName,
+            groups: [BlueprintGroupEnum::Default],
+        ));
 
         return $this;
     }

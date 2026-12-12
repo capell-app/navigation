@@ -84,7 +84,7 @@ it('describes the visible breadcrumb trail as a schema.org BreadcrumbList', func
             ['@type' => 'ListItem', 'position' => 1, 'name' => 'Guides', 'item' => url('/guides')],
             ['@type' => 'ListItem', 'position' => 2, 'name' => 'Setup', 'item' => $context['page']->pageUrl?->full_url],
         ],
-    ])->and(json_encode($schema))->not->toContain('pageable', 'navigation_id');
+    ])->and(json_encode($schema))->not->toContain('pageable')->not->toContain('navigation_id');
 });
 
 it('keeps a crumb label from closing the structured data script', function (): void {

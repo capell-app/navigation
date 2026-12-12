@@ -12,36 +12,43 @@ use Capell\Admin\Filament\Components\Tables\Columns\LanguageColumn;
 use Capell\Admin\Filament\Components\Tables\Columns\NameColumn;
 use Capell\Admin\Filament\Components\Tables\Columns\SiteColumn;
 use Capell\Admin\Filament\Contracts\TableConfigurator;
+use Capell\Admin\Filament\ListKit\ListKit;
 use Capell\Core\Models\Language;
 use Capell\Core\Models\Site;
 use Capell\Core\Support\TableName;
+use Capell\Navigation\Actions\ReorderNavigationItemsAction;
 use Capell\Navigation\Filament\Components\Tables\Columns\Navigation\NavigationItemsColumn;
+use Capell\Navigation\Filament\Resources\Navigations\NavigationResource;
 use Capell\Navigation\Filament\Resources\Navigations\Pages\ListNavigations;
 use Capell\Navigation\Models\Navigation;
+use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\ForceDeleteBulkAction;
 use Filament\Actions\RestoreBulkAction;
 use Filament\Forms\Components\Select;
+use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
 use Illuminate\Contracts\Database\Eloquent\Builder as BuilderContract;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Override;
+use Saade\FilamentAdjacencyList\Forms\Components\AdjacencyList;
 
 class NavigationsTable implements TableConfigurator
 {
     #[Override]
     public static function configure(Table $table): Table
     {
-        return $table
+        return ListKit::collapsibleFilters($table)
             ->emptyStateHeading(__('capell-navigation::generic.navigations_empty'))
-            ->emptyStateDescription(__('capell-navigation::generic.navigations_empty_description'))
             ->modifyQueryUsing(
                 fn (Builder $query): Builder => $query->with([
                     'creator',
@@ -61,8 +68,8 @@ class NavigationsTable implements TableConfigurator
             ->defaultSort('name')
             ->columns(static::getTableColumns())
             ->filters(static::getTableFilters())
-            ->filtersFormColumns(3)
             ->recordActions([
+                static::reorderAction(),
                 EditAction::make('edit'),
                 ActionGroup::make([
                     ReplicateAction::make('replicate'),
@@ -81,6 +88,45 @@ class NavigationsTable implements TableConfigurator
                     ->modalDescription(__('capell-navigation::navigation.force_delete_bulk_modal.description')),
                 RestoreBulkAction::make('restore'),
             ]);
+    }
+
+    /**
+     * The one place to change a menu's order: a slide-over with only the item
+     * tree, so dragging is all it does. Items are added and edited on the menu.
+     */
+    public static function reorderAction(): Action
+    {
+        return Action::make('reorder')
+            ->label(__('capell-navigation::navigation.reorder.action'))
+            ->icon(Heroicon::OutlinedBars3)
+            ->color('gray')
+            ->slideOver()
+            ->modalHeading(fn (Navigation $record): string => (string) __('capell-navigation::navigation.reorder.heading', ['name' => $record->name]))
+            ->modalDescription(__('capell-navigation::navigation.reorder.description'))
+            ->authorize('update')
+            ->hidden(fn (Navigation $record): bool => $record->trashed())
+            ->fillForm(fn (Navigation $record): array => ['items' => ReorderNavigationItemsAction::treeFor($record)])
+            ->schema([
+                AdjacencyList::make('items')
+                    ->hiddenLabel()
+                    ->labelKey('label')
+                    ->childrenKey('children')
+                    ->rulers()
+                    ->addable(false)
+                    ->editable(false)
+                    ->deletable(false)
+                    ->reorderable()
+                    ->indentable()
+                    ->moveable(),
+            ])
+            ->action(function (Navigation $record, array $data): void {
+                ReorderNavigationItemsAction::run($record, is_array($data['items'] ?? null) ? $data['items'] : []);
+
+                Notification::make()
+                    ->success()
+                    ->title(__('capell-navigation::navigation.reorder.saved'))
+                    ->send();
+            });
     }
 
     /**
@@ -217,6 +263,23 @@ class NavigationsTable implements TableConfigurator
                         ->when($data['site_id'], fn (Builder $query) => $query->where('site_id', $data['site_id']))
                         ->when($data['key'], fn (Builder $query) => $query->where('key', $data['key']));
                 }),
+
+            SelectFilter::make('publish_state')
+                ->label(__('capell-navigation::navigation.list_kit.publish_state'))
+                ->options([
+                    'live' => __('capell-navigation::navigation.list_kit.live'),
+                    'not_live' => __('capell-navigation::navigation.list_kit.not_live'),
+                ])
+                ->query(fn (Builder $query, array $data): Builder => match ($data['value'] ?? null) {
+                    'live' => NavigationResource::whereLive($query),
+                    'not_live' => NavigationResource::whereNotLive($query),
+                    default => $query,
+                }),
+
+            Filter::make('empty')
+                ->label(__('capell-navigation::navigation.list_kit.empty_filter'))
+                ->toggle()
+                ->query(fn (Builder $query): Builder => NavigationResource::whereEmpty($query)),
 
             TrashedFilter::make(),
         ];

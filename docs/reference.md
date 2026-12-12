@@ -38,9 +38,10 @@ Navigation is an **Available** Capell package in the **Capell Essentials** produ
 
 - `TypeSelect`
 - `NavigationSelect`
-- `NavigationTab`
+- `PageMenusSummary`
 - `NavigationItemsColumn`
 - `DefaultNavigationConfigurator`
+- `NavigationNewPageFormExtender`
 - `NavigationPageSchemaExtender`
 - `NavigationSiteExtender`
 - `NavigationResource`
@@ -82,6 +83,7 @@ Navigation is an **Available** Capell package in the **Capell Essentials** produ
 - `EnsureNavigationItemKeysAction`
 - `ExportNavigationSiteSpecAction`
 - `RemovePageFromNavigationAction`
+- `ReorderNavigationItemsAction`
 - `ReplicateSiteNavigationsAction`
 - `ResolveNavigationCacheExpiryAction`
 - `ResolveNavigationItemModelsAction`
@@ -140,7 +142,6 @@ Navigation is an **Available** Capell package in the **Capell Essentials** produ
 - `packages/navigation/resources/views/components/header/navigation.blade.php`
 - `packages/navigation/resources/views/components/menu-items.blade.php`
 - `packages/navigation/resources/views/components/menu.blade.php`
-- `packages/navigation/resources/views/components/page/navigations.blade.php`
 - `packages/navigation/resources/views/filament/forms/navigation-impact-preview.blade.php`
 - `packages/navigation/resources/views/filament/forms/saved-items-check.blade.php`
 

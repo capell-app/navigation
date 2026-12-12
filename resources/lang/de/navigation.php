@@ -3,9 +3,33 @@
 declare(strict_types=1);
 
 return [
+    'list_kit' => [
+        'total' => 'Alle Menüs',
+        'live' => 'Live',
+        'not_live' => 'Nicht live',
+        'empty' => 'Leere Menüs',
+        'publish_state' => 'Sichtbarkeit',
+        'empty_filter' => 'Nur Menüs ohne Einträge',
+    ],
+    'items_column' => [
+        'more' => '+:count weitere',
+    ],
+    'item_target' => [
+        'row' => ':label · :target',
+        'preview' => ':type: :target',
+        'page_missing' => ':type: nicht gefunden',
+    ],
     'delete_bulk_modal' => [
         'heading' => 'Diese Menüs löschen?',
         'description' => 'Für jeden ausgewählten Datensatz: Dadurch werden das Menü und seine Einträge auf der Website ausgeblendet. Ein Theme-Header, -Footer oder -Layout, der dieses Menü anzeigt, verliert diese Navigation, bis das Menü wiederhergestellt oder ersetzt wird. Verknüpfte Seiten bleiben unverändert. Das Menü kann über den Filter für gelöschte Datensätze wiederhergestellt werden.',
+    ],
+    'reorder' => [
+        'action' => 'Neu anordnen',
+        'heading' => ':name neu anordnen',
+        'description' => 'Ziehen Sie Einträge, um ihre Reihenfolge oder Verschachtelung zu ändern. Zum Hinzufügen, Umbenennen oder Entfernen bearbeiten Sie das Menü.',
+        'saved' => 'Menüreihenfolge gespeichert',
+        'changed' => 'Dieses Menü wurde geändert, seit Sie es geöffnet haben. Schließen Sie dieses Fenster und versuchen Sie es erneut.',
+        'untitled' => 'Eintrag ohne Titel',
     ],
     'delete_modal' => [
         'heading' => 'Dieses Menü löschen?',

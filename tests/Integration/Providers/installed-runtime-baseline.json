@@ -5,11 +5,11 @@
         "default": {
             "source": {
                 "ref": "HEAD",
-                "commit": "f5b05526772cf183884dd4bbf252373eaca039e5",
+                "commit": "5c8e6963d5a137b094e5fc7e035c5fd653899a53",
                 "providers": {
                     "Providers/ConsoleServiceProvider.php": "1b5022e54266e2eee01169d1edc398a97821befc2054e14fd7ddc9e4f322502b",
                     "Providers/MigrationMetadataServiceProvider.php": "1407d5eed6a1bb67066f131873bd0904d704ad0ba7879385375eb456ba2de0cf",
-                    "Providers/NavigationServiceProvider.php": "b1ff650e126566671957be061ed3e36f99357f8f5c2881729ba20e3f75988f19"
+                    "Providers/NavigationServiceProvider.php": "03a8fff0a333445ec40a0501c0f90ab1af528933537070096d21e00121b327ad"
                 },
                 "configure": null
             },
@@ -93,6 +93,16 @@
                             {
                                 "abstract": "Capell\\Navigation\\Contracts\\NavigationPageSyncer",
                                 "concrete": "Capell\\Navigation\\Adapters\\NavigationPageSyncerAdapter"
+                            }
+                        ],
+                        "shared": true
+                    },
+                    "Capell\\Navigation\\Filament\\Extenders\\NavigationNewPageFormExtender": {
+                        "concrete": [
+                            "<package>/src/Providers/NavigationServiceProvider.php",
+                            "Capell\\Navigation\\Providers\\NavigationServiceProvider():object bound=Capell\\Navigation\\Providers\\NavigationServiceProvider source=ec81f8385fd40a28361f1840199e2b0d",
+                            {
+                                "class": "Capell\\Navigation\\Filament\\Extenders\\NavigationNewPageFormExtender"
                             }
                         ],
                         "shared": true
@@ -410,6 +420,14 @@
                         "context"
                     ],
                     [
+                        "page-type",
+                        "navigation",
+                        "Capell\\Navigation\\Models\\Navigation",
+                        "Capell\\Core\\Support\\CapellCoreManager",
+                        "runtime",
+                        "context"
+                    ],
+                    [
                         "model",
                         "model:Capell\\Navigation\\Models\\Navigation",
                         "Capell\\Navigation\\Models\\Navigation",
@@ -472,6 +490,13 @@
                             "admin-resource",
                             "resource:Navigation:default",
                             "Capell\\Navigation\\Filament\\Resources\\Navigations\\NavigationResource"
+                        ]
+                    ],
+                    "blueprint-subject": [
+                        [
+                            "blueprint-subject",
+                            "navigation",
+                            "Capell\\Navigation\\Models\\Navigation"
                         ]
                     ],
                     "configurator": [
@@ -549,6 +574,21 @@
                                     }
                                 ]
                             }
+                        }
+                    },
+                    "Capell\\Core\\Support\\BlueprintSubjectRegistry": {
+                        "subjects": {
+                            "navigation": [
+                                "Capell\\Core\\Data\\BlueprintSubjectDescriptorData",
+                                {
+                                    "defaultSchemaSeeder": null,
+                                    "groups": ["default"],
+                                    "key": "navigation",
+                                    "label": "Navigation",
+                                    "modelClass": "Capell\\Navigation\\Models\\Navigation",
+                                    "ownerPackage": "capell-app/navigation"
+                                }
+                            ]
                         }
                     },
                     "Capell\\Core\\Support\\CapellCoreManager": {
@@ -655,6 +695,9 @@
                     }
                 },
                 "tagged-consumers": {
+                    "capell-admin:new-page-form": [
+                        "Capell\\Navigation\\Filament\\Extenders\\NavigationNewPageFormExtender"
+                    ],
                     "capell.content-graph.extractor": [
                         "Capell\\Navigation\\Support\\ContentGraph\\NavigationContentGraphExtractor"
                     ],
@@ -675,6 +718,9 @@
                     ]
                 },
                 "tags": {
+                    "capell-admin:new-page-form": [
+                        "Capell\\Navigation\\Filament\\Extenders\\NavigationNewPageFormExtender"
+                    ],
                     "capell.content-graph.extractor": [
                         "Capell\\Navigation\\Support\\ContentGraph\\NavigationContentGraphExtractor"
                     ],

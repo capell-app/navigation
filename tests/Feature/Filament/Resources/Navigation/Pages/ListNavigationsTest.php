@@ -58,7 +58,7 @@ it('shows page names for stored navigation items without explicit labels', funct
         ->assertTableColumnStateSet('items', [$page->name], $navigation);
 });
 
-test('uses filter-safe empty state copy when a site filter excludes an existing navigation', function (): void {
+test('offers to clear the filter when a site filter hides every menu', function (): void {
     $navigation = Navigation::factory()->create();
     $excludedSite = Site::factory()->create();
 
@@ -73,13 +73,11 @@ test('uses filter-safe empty state copy when a site filter excludes an existing 
         ])
         ->assertCountTableRecords(0)
         ->assertCanNotSeeTableRecords([$navigation])
-        ->assertSee(__('capell-navigation::generic.navigations_empty'))
-        ->assertSee(__('capell-navigation::generic.navigations_empty_description'));
+        ->assertSee(__('capell-admin::generic.empty_list_narrowed'))
+        ->assertSee(__('capell-admin::button.clear_search_and_filters'))
+        ->assertDontSee(__('capell-navigation::generic.navigations_empty'));
 
-    expect(Navigation::query()->count())->toBe(1)
-        ->and(__('capell-navigation::generic.navigations_empty'))->not->toBe('capell-navigation::generic.navigations_empty')
-        ->and(__('capell-navigation::generic.navigations_empty_description'))
-        ->not->toBe('capell-navigation::generic.navigations_empty_description');
+    expect(Navigation::query()->count())->toBe(1);
 });
 
 test('can search navigations', function (): void {

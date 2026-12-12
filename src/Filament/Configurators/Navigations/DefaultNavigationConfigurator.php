@@ -501,7 +501,9 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
             ->labelKey('label')
             ->columnSpanFull()
             ->childrenKey('children')
-            ->itemLabel($this->getItemLabel(...))
+            ->rulers()
+            ->collapsible()
+            ->itemLabel($this->getItemRowLabel(...))
             ->itemUrl($this->getItemUrl(...))
             ->addAction(
                 fn (Action $action): Action => $action
@@ -770,7 +772,7 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
      * @param  array<array-key, mixed>  $item
      * @param  array<array-key, mixed>  $pageCache
      */
-    protected function getItemLabel(array $item, array &$pageCache = []): ?string
+    protected function getItemLabel(array $item, array &$pageCache = [], ?int $siteId = null): ?string
     {
         $navigationItem = NavigationItemData::from($item);
 
@@ -779,7 +781,7 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
         }
 
         if ($navigationItem->type === NavigationItemType::Page) {
-            $page = $this->getCachedPageItem($navigationItem->data, $pageCache);
+            $page = $this->getCachedPageItem($navigationItem->data, $pageCache, siteId: $siteId);
 
             if (! $page instanceof Pageable) {
                 return null;
@@ -789,6 +791,57 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
         }
 
         return null;
+    }
+
+    /**
+     * One editor row: the item's label and where it leads.
+     *
+     * @param  array<array-key, mixed>  $item
+     * @param  array<array-key, mixed>  $pageCache
+     */
+    protected function getItemRowLabel(array $item, Get $get, array &$pageCache = []): string
+    {
+        $siteId = $get('../../site_id') ?? $get('site_id');
+        $label = $this->getItemLabel($item, $pageCache, is_numeric($siteId) ? (int) $siteId : null)
+            ?? __('capell-admin::generic.unknown');
+        $target = $this->getItemTargetPreview($item, $get, $pageCache);
+
+        if (blank($target)) {
+            return $label;
+        }
+
+        return __('capell-navigation::navigation.item_target.row', ['label' => $label, 'target' => $target]);
+    }
+
+    /**
+     * Where an item leads, for the editor row: "Page: /about", "Link: /contact", "Heading".
+     *
+     * @param  array<array-key, mixed>  $item
+     * @param  array<array-key, mixed>  $pageCache
+     */
+    protected function getItemTargetPreview(array $item, Get $get, array &$pageCache = []): ?string
+    {
+        $navigationItem = NavigationItemData::from($item);
+        $typeLabel = $navigationItem->type->getLabel();
+
+        if ($navigationItem->type === NavigationItemType::Heading) {
+            return $typeLabel;
+        }
+
+        $url = $this->getItemUrl($item, $get, $pageCache);
+
+        if (! is_string($url) || $url === '') {
+            return $navigationItem->type === NavigationItemType::Page
+                ? __('capell-navigation::navigation.item_target.page_missing', ['type' => $typeLabel])
+                : $typeLabel;
+        }
+
+        if ($navigationItem->type === NavigationItemType::Page) {
+            $path = parse_url($url, PHP_URL_PATH);
+            $url = is_string($path) && $path !== '' ? $path : $url;
+        }
+
+        return __('capell-navigation::navigation.item_target.preview', ['type' => $typeLabel, 'target' => $url]);
     }
 
     /**

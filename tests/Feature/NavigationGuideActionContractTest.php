@@ -23,7 +23,7 @@ it('renders and performs the documented default navigation nesting actions', fun
 
     expect(array_keys($exceptions))->toBe(['packages/navigation/docs/admin-guide.md']);
     $labels = array_keys($exceptions['packages/navigation/docs/admin-guide.md'] ?? []);
-    expect($labels)->toBe(['Indent', 'Dedent']);
+    expect($labels)->toBe(['Indent', 'Dedent', 'Move up', 'Move down']);
 
     Language::factory()->default()->create();
     test()->actingAsAdmin();
@@ -54,6 +54,13 @@ it('renders and performs the documented default navigation nesting actions', fun
         expect($matchingButtons[0]->getAttribute('wire:click'))->toContain("mountAction('" . $action . "'");
     };
     $assertActionButton($dom, 'Indent', 'indent', $second);
+    // The guide also names the reorder buttons of the saade/filament-adjacency-list items component. Their labels
+    // come from that package's translations, not from Capell's, so the label check cannot see them; this proves them.
+    // With two top-level items the first has no Move up and the last has no Move down.
+    foreach (['Move up', 'Move down'] as $label) {
+        $buttons = $dom->querySelectorAll('button[aria-label="' . $label . '"]');
+        expect(count($buttons))->toBe(1, $label . ' must render once for two top-level navigation items');
+    }
 
     $component->callAction(TestAction::make('indent')->schemaComponent('items', schema: 'form')
         ->arguments(['cachedRecordKey' => $second, 'statePath' => 'data.items.' . $second]))
