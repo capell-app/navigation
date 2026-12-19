@@ -7,7 +7,7 @@ return [
     'show_in_menu_none' => 'Not in a menu',
     'show_in_menu_missing' => 'That menu is no longer available. Choose another menu or none.',
     'saved_items_check' => 'Check saved menu items',
-    'saved_items_scope' => 'Shows how each saved item appears to visitors who are not signed in. Unsaved changes are excluded. Close and reopen this check after saving or changing a target to refresh it. Menu scheduling and the theme still control where and when the menu appears.',
+    'saved_items_scope' => 'Shows how each saved item appears to signed-out visitors. Unsaved changes are excluded; close and reopen this check after saving. Menu scheduling and the theme still control where and when the menu appears.',
     'saved_items_empty' => 'There are no saved items to check.',
     'saved_item_position' => 'Item :position',
     'saved_item_status' => [
@@ -66,7 +66,7 @@ return [
     'impact_preview_none' => "No accessible pages currently fall within this menu's scope.",
     'impact_preview_pages' => 'Affected pages',
     'impact_preview_reversibility' => 'This editor provides no automatic rollback. Use activity history or a known backup if you need to undo the change.',
-    'impact_preview_scope' => 'Shows currently published pages with enabled, accessible page types and active URLs on enabled site domains. The list follows the current site and language selections.',
+    'impact_preview_scope' => 'Shows published pages with enabled, accessible page types and active URLs on enabled site domains, for the current site and language selections.',
     'impact_preview_sites' => 'Affected sites',
     'impact_preview_unavailable' => 'The impact preview is unavailable because you cannot update this menu.',
     'impact_preview_unknown_site' => 'Unknown site',
