@@ -4,7 +4,11 @@ All notable changes to `capell-app/navigation` will be documented in this file.
 
 ## Unreleased
 
-- The page editor no longer has a Navigation tab, which saved nothing. Its sidebar now has an **In menus** line naming the menus that link to the page, each linked to its menu, with an **Add to menu** link to the menus list.
+- **Add to menu** on the page editor now adds the page to the menu, asking which only when the site has more than one the person may update.
+- Adding a page inside the menu editor shows the Page field straight away, with the menu's site filled in and plain page names.
+- The Empty menus view no longer counts menus with items as empty on SQLite, and no longer fails on PostgreSQL.
+- Editing a page item in the menu editor keeps its page. Page names are shown as plain text.
+- The page editor no longer has a Navigation tab, which saved nothing. Its sidebar now has an **In menus** line naming the menus that link to the page, each linked to its menu, with an **Add to menu** action.
 - The page form's navigation tab now lists, read-only, the menus that already contain the page and points editors to the Navigation editor to add or remove it, instead of implying the field adds the page.
 - Blueprint selectors use the registered subject so unrelated blueprint types are not offered or selected by default.
 

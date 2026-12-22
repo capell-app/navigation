@@ -36,6 +36,7 @@ Navigation is an **Available** Capell package in the **Capell Essentials** produ
 
 ### Filament classes
 
+- `PageItemTypes`
 - `TypeSelect`
 - `NavigationSelect`
 - `PageMenusSummary`
@@ -78,6 +79,7 @@ Navigation is an **Available** Capell package in the **Capell Essentials** produ
 - `BuildNavigationImpactPreviewAction`
 - `BuildNavigationRenderModelAction`
 - `BuildNavigationStarterItemsAction`
+- `BuildPageMenuChoicesAction`
 - `BuildPageNavigationReferencesAction`
 - `CheckSavedNavigationItemsAction`
 - `EnsureNavigationItemKeysAction`

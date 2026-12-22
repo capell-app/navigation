@@ -113,6 +113,9 @@ return [
     'visibility_role' => 'Besucher mit einer Rolle',
     'visibility_role_name' => 'Rolle',
     'add_to_menu' => 'Zu einem Menü hinzufügen',
+    'add_to_menu_field' => 'Menü',
+    'add_to_menu_missing' => 'Dieses Menü ist nicht mehr verfügbar.',
+    'added_to_menu' => 'Zu :menu hinzugefügt',
     'in_menus' => 'In Menüs',
     'in_menus_none' => 'In keinem Menü',
 ];

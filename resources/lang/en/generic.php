@@ -113,6 +113,9 @@ return [
     'visibility_role' => 'Visitors with a role',
     'visibility_role_name' => 'Role',
     'add_to_menu' => 'Add to menu',
+    'add_to_menu_field' => 'Menu',
+    'add_to_menu_missing' => 'That menu is no longer available.',
+    'added_to_menu' => 'Added to :menu',
     'in_menus' => 'In menus',
     'in_menus_none' => 'Not in any menu',
 ];

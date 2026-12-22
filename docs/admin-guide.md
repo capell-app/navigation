@@ -46,7 +46,8 @@ This guide is for editors who build site menus and owners deciding how menus are
 
 1. Open the page.
 2. In the sidebar, **In menus** names the menus that link to it, or says it is in none.
-3. To add the page to a menu or take it out, choose **Add to menu** or a menu's name, and edit the menu there.
+3. Choose **Add to menu** to add the page to the end of a menu. If there is more than one menu, choose which.
+4. To move the page or take it out, choose a menu's name and edit the menu there.
 
 ![The page editor sidebar names the menus that link to the page.](screenshots/page-form-navigation-tab.png)
 

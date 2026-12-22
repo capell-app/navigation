@@ -36,20 +36,19 @@ function pageMenusNavigation(Site $site, Page $page, string $name): Navigation
         ->create(['name' => $name]);
 }
 
-test('the page editor sidebar names the menus that link to the page, with a link to add it to a menu', function (): void {
+test('the page editor sidebar names the menus that link to the page, with a button to add it to a menu', function (): void {
     test()->actingAsAdmin();
     $site = Site::factory()->withTranslations()->create();
     $page = Page::factory()->site($site)->create();
     $otherPage = Page::factory()->site($site)->create();
     $main = pageMenusNavigation($site, $page, 'Main menu');
     pageMenusNavigation($site, $page, 'Footer menu');
-    pageMenusNavigation($site, $otherPage, 'Unrelated menu');
+    pageMenusNavigation($site, $otherPage, 'Unrelated menu')->update(['language_id' => null]);
 
     get(PageResource::getUrl('edit', ['record' => $page]))
         ->assertOk()
         ->assertSeeInOrder([__('capell-navigation::generic.in_menus'), 'Footer menu', 'Main menu', __('capell-navigation::generic.add_to_menu')])
         ->assertSee(NavigationResource::getUrl('edit', ['record' => $main]), escape: false)
-        ->assertSee(NavigationResource::getUrl('index'), escape: false)
         ->assertDontSee('Unrelated menu')
         ->assertDontSee(__('capell-navigation::generic.in_menus_none'));
 });
@@ -77,6 +76,7 @@ test('the page editor still opens when its panel does not register the menu edit
             $routes->add($route);
         }
     }
+
     Route::setRoutes($routes);
     URL::setRoutes($routes);
 

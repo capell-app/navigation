@@ -38,6 +38,7 @@ use Capell\Navigation\Enums\NavigationItemTarget;
 use Capell\Navigation\Enums\NavigationItemType;
 use Capell\Navigation\Enums\NavigationItemVisibility;
 use Capell\Navigation\Enums\NavigationPurpose;
+use Capell\Navigation\Filament\Components\Forms\Navigation\PageItemTypes;
 use Capell\Navigation\Filament\Components\Forms\Navigation\TypeSelect;
 use Capell\Navigation\Models\Navigation;
 use Capell\Navigation\Support\Registry\NavigationHandleRegistry;
@@ -511,7 +512,8 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
                     ->icon('heroicon-o-plus')
                     ->color('primary'),
             )
-            ->schema(fn (): array => [
+            // Read here, at the menu form's level: inside the item modal the menu's site is out of reach.
+            ->schema(fn (Get $get): array => [
                 Grid::make()
                     ->schema([
                         ToggleButtons::make('type')
@@ -543,7 +545,7 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
                 Grid::make()
                     ->key($navigationFieldsKey)
                     ->whenTruthy('type')
-                    ->schema(fn (Get $get): array => $this->getNavigationItemFields($get('type'))),
+                    ->schema(fn (Get $itemGet): array => $this->getNavigationItemFields($itemGet('type'), $this->stateId($get('site_id')))),
             ]);
     }
 
@@ -578,10 +580,10 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
     /**
      * @return array<int, Component | Action | ActionGroup | string | Htmlable>
      */
-    protected function getNavigationItemFields(NavigationItemType $type): array
+    protected function getNavigationItemFields(NavigationItemType $type, ?int $menuSiteId = null): array
     {
         return match ($type) {
-            NavigationItemType::Page => $this->getPageNavigationItemFields(),
+            NavigationItemType::Page => $this->getPageNavigationItemFields($menuSiteId),
             NavigationItemType::Link => $this->getLinkNavigationItemFields(),
             NavigationItemType::ExternalLink => $this->getLinkNavigationItemFields(),
             NavigationItemType::Heading => $this->getHeadingNavigationItemFields(),
@@ -591,7 +593,7 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
     /**
      * @return array<int, Component | Action | ActionGroup | string | Htmlable>
      */
-    protected function getPageNavigationItemFields(): array
+    protected function getPageNavigationItemFields(?int $menuSiteId = null): array
     {
         return [
             Grid::make()
@@ -600,37 +602,42 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
                 ->schema([
                     Group::make([
                         SiteSelect::make('site_id')
-                            ->dehydrated(false)
-                            ->default(fn (Get $get): ?int => is_numeric($get('../../site_id')) ? (int) $get('../../site_id') : null)
+                            ->default($menuSiteId)
+                            // Saved with the item, or editing it would hide and drop its page.
+                            ->dehydrated(fn (mixed $state): bool => filled($state))
+                            ->dehydrateStateUsing(fn (mixed $state): ?int => $this->stateId($state))
+                            ->afterStateHydrated(function (SiteSelect $component, mixed $state) use ($menuSiteId): void {
+                                if (blank($state)) {
+                                    $component->state($menuSiteId);
+                                }
+                            })
                             ->modifyQueryUsing(
-                                fn (Builder $query, Get $get): Builder => $query->when(
-                                    $get('../../site_id'),
+                                fn (Builder $query): Builder => $query->when(
+                                    $menuSiteId,
                                     fn (Builder $query, int $siteId): Builder => $query->whereKey($siteId),
                                 ),
                             )
-                            ->afterStateUpdatedJs(<<<'JS'
+                            // Live: the Page field appears only once the server has a site.
+                            ->live()
+                            ->afterStateUpdated(function (Set $set): void {
                                 $set('pageable_id', null);
-                                $set('pageable_type', null);
-                            JS),
+                                $set('pageable_type', PageVariationEnum::Page->value);
+                            }),
                         Checkbox::make('auto_children')
                             ->label(__('capell-admin::form.auto_children'))
                             ->helperText(__('capell-admin::generic.auto_children_info'))
                             ->visible(fn (Get $get): bool => $get('pageable_type') === PageVariationEnum::Page->value),
                     ]),
                     PageMorphToOptionSelect::make()
-                        ->whenTruthy('site_id')
-                        ->modifyKeySelectOptionsQueryUsing(
-                            fn (Builder $query, Get $get): Builder => $query->when(
-                                $get('../../site_id') ?? $get('site_id'),
-                                fn (Builder $query, int $siteId): Builder => $query->where('site_id', $siteId),
-                            ),
-                        )
+                        ->visible(fn (Get $get): bool => $menuSiteId !== null || filled($get('site_id')) || filled($get('pageable_id')))
+                        ->types(fn (): array => PageItemTypes::make(
+                            fn (Get $get): ?int => $menuSiteId ?? $this->stateId($get('site_id')),
+                        ))
+                        ->native(false)
+                        ->searchable()
                         ->modifyTypeSelectUsing(
                             fn (ToggleButtons $select): ToggleButtons => $select->default(PageVariationEnum::Page->value),
                         )
-                        ->visibleJs(<<<'JS'
-                            $get('site_id')
-                        JS)
                         ->required(),
                     ...$this->getExtraItemFields(),
                 ]),

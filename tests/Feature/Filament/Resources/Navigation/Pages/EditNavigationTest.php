@@ -249,10 +249,14 @@ it('can edit items with link', function (): void {
 it('can edit items with page', function (): void {
     $uuid = (string) Str::uuid();
     $linkType = NavigationItemType::Page;
-    $page = Page::factory()->withTranslations()->create();
+    $site = Site::factory()->withTranslations()->create();
+    $page = Page::factory()->site($site)->withTranslations()->create();
     $data = ['pageable_id' => $page->getKey(), 'pageable_type' => $page->getMorphClass()];
 
     $navigation = Navigation::factory()
+        ->site($site)
+        // A random language the site does not have would fail the form's language check.
+        ->language($site->language)
         ->items([
             $uuid => [
                 'type' => $linkType,
@@ -282,7 +286,8 @@ it('can edit items with page', function (): void {
     expect($navigation->refresh())->items->toHaveCount(1)
         ->and($navigation->items[$uuid])
         ->label->toBe('Test')
-        ->type->toBe($linkType);
+        ->type->toBe($linkType)
+        ->data->toMatchArray(['pageable_id' => $page->getKey(), 'site_id' => $site->getKey()]);
 });
 
 it('keeps the edited menu site when creating another menu', function (): void {
@@ -317,6 +322,7 @@ it('checks saved targets on the real form and agrees with anonymous rendered nav
             'data' => ['pageable_id' => $page->getKey(), 'pageable_type' => $page->getMorphClass()],
         ];
     }
+
     $items[] = ['label' => 'Hidden item', 'type' => 'link', 'is_visible' => false, 'data' => ['url' => '/hidden']];
     $navigation = Navigation::factory()->site($site)->language($language)->create(['key' => 'availability-menu', 'items' => $items]);
     $action = TestAction::make('check_saved_items')->schemaComponent('savedItemActions');
@@ -339,7 +345,7 @@ it('checks saved targets on the real form and agrees with anonymous rendered nav
     $domain = $site->siteDomains()->firstOrFail();
     $public = $this->blade(
         '<x-capell-navigation::menu key="availability-menu" :site="$site" :language="$language" :page="$currentPage" :domain="$domain" />',
-        compact('site', 'language', 'currentPage', 'domain'),
+        ['site' => $site, 'language' => $language, 'currentPage' => $currentPage, 'domain' => $domain],
     );
     $publicDom = HTMLDocument::createFromString((string) $public, LIBXML_NOERROR, 'UTF-8');
     expect($publicDom->querySelectorAll('nav a')->length)->toBe(1)
@@ -359,6 +365,7 @@ it('checks saved items without reading unsaved item changes', function (): void 
         ['type' => 'link', 'label' => 'Saved link', 'data' => ['url' => '/saved']],
     ]]);
     $navigation->items = [];
+
     $rows = CheckSavedNavigationItemsAction::run($navigation);
     expect($rows)->toHaveCount(1)
         ->and($rows[0]->status)->toBe('ready');

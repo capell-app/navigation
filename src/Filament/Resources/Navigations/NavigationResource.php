@@ -202,8 +202,12 @@ class NavigationResource extends Resource implements DeclaresListKit
     {
         $column = (new Navigation)->qualifyColumn('items');
 
+        // Items are saved as a list or an object keyed by item. JSON length differs between
+        // databases for an object, and PostgreSQL refuses it, so match the empty forms.
         return $query->where(
-            fn (Builder $query): Builder => $query->whereNull($column)->orWhereJsonLength($column, 0),
+            fn (Builder $query): Builder => $query->whereNull($column)
+                ->orWhereLike($column, '[]')
+                ->orWhereLike($column, '{}'),
         );
     }
 
