@@ -15,6 +15,7 @@ use Capell\Admin\Filament\Contracts\TableConfigurator;
 use Capell\Admin\Filament\ListKit\ListKit;
 use Capell\Core\Models\Language;
 use Capell\Core\Models\Site;
+use Capell\Core\Support\Permissions\SiteAccess;
 use Capell\Core\Support\TableName;
 use Capell\Navigation\Actions\ReorderNavigationItemsAction;
 use Capell\Navigation\Filament\Components\Tables\Columns\Navigation\NavigationItemsColumn;
@@ -179,12 +180,7 @@ class NavigationsTable implements TableConfigurator
                     Select::make('site_id')
                         ->label(__('capell-admin::form.site'))
                         ->reactive()
-                        ->options(function (): array {
-                            /** @var class-string<Site> $model */
-                            $model = Site::class;
-
-                            return $model::getOptions()->toArray();
-                        }),
+                        ->options(static fn (): array => SiteAccess::current()->query(Site::class)->excludingPreview()->ordered()->pluck('name', 'id')->all()),
 
                     Select::make('language_id')
                         ->label(__('capell-admin::table.language'))
@@ -207,35 +203,27 @@ class NavigationsTable implements TableConfigurator
 
                     Select::make('key')
                         ->label(__('capell-admin::table.key'))
-                        ->options(function (Get $get): array {
-                            /** @var class-string<Navigation> $navigation */
-                            $navigation = Navigation::class;
-
-                            return $navigation::query()->select(['key'])
-                                ->when(
-                                    $get('data.site_id', true),
-                                    fn (Builder $query, int $site_id): Builder => $query->where('site_id', $site_id),
-                                )
-                                ->when(
-                                    $get('data.language_id', true),
-                                    fn (Builder $query, int $language_id): Builder => $query->where('language_id', $language_id),
-                                )
-                                ->groupBy('key')
-                                ->orderBy('key')
-                                ->pluck('key', 'key')
-                                ->toArray();
-                        }),
+                        ->options(fn (Get $get): array => NavigationResource::listKitQuery()->select(['key'])
+                            ->when(
+                                $get('data.site_id', true),
+                                fn (Builder $query, mixed $site_id): Builder => $query->where('site_id', $site_id),
+                            )
+                            ->when(
+                                $get('data.language_id', true),
+                                fn (Builder $query, mixed $language_id): Builder => $query->where('language_id', $language_id),
+                            )
+                            ->groupBy('key')
+                            ->orderBy('key')
+                            ->pluck('key', 'key')
+                            ->toArray()),
                 ])
                 ->indicateUsing(function (array $data): array {
                     $indicators = [];
 
                     if (isset($data['site_id']) && $data['site_id'] !== '') {
-                        /** @var class-string<Site> $model */
-                        $model = Site::class;
-
                         $indicators['site_id'] = __(
                             'capell-admin::filter.site',
-                            ['search' => $model::query()->find((int) $data['site_id'], ['name'])?->name],
+                            ['search' => SiteAccess::current()->query(Site::class)->find((int) $data['site_id'], ['name'])?->name],
                         );
                     }
 

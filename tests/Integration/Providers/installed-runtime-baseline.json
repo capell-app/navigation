@@ -5,11 +5,11 @@
         "default": {
             "source": {
                 "ref": "HEAD",
-                "commit": "5c8e6963d5a137b094e5fc7e035c5fd653899a53",
+                "commit": "9901eb09e8ddefcf205f60808d08565942484f26",
                 "providers": {
                     "Providers/ConsoleServiceProvider.php": "1b5022e54266e2eee01169d1edc398a97821befc2054e14fd7ddc9e4f322502b",
                     "Providers/MigrationMetadataServiceProvider.php": "1407d5eed6a1bb67066f131873bd0904d704ad0ba7879385375eb456ba2de0cf",
-                    "Providers/NavigationServiceProvider.php": "03a8fff0a333445ec40a0501c0f90ab1af528933537070096d21e00121b327ad"
+                    "Providers/NavigationServiceProvider.php": "7c9aec383c8169a455f5f588a8b384ec2e615a710a26bf4a3ba6dd59da421659"
                 },
                 "configure": null
             },
@@ -233,6 +233,20 @@
                     "Capell\\Core\\Events\\SiteReplicated": [
                         "Capell\\Navigation\\Listeners\\ReplicateSiteNavigationsListener"
                     ],
+                    "Capell\\Core\\Events\\StoredCopiesOutdated": [
+                        [
+                            "<package>/src/Actions/BuildNavigationRenderModelAction.php",
+                            "static Capell\\Navigation\\Actions\\BuildNavigationRenderModelAction::flushPageCache():void source=767c9dcc37fbeafb9280e3b44fe91811",
+                            []
+                        ]
+                    ],
+                    "capell.references-moved: navigations": [
+                        [
+                            "<package>/src/Providers/NavigationServiceProvider.php",
+                            "Capell\\Navigation\\Providers\\NavigationServiceProvider::handleMenuItemsMoved(array $menuIds):void bound=Capell\\Navigation\\Providers\\NavigationServiceProvider source=4dd3a0360da7fb2b2cd43c092e19d474",
+                            []
+                        ]
+                    ],
                     "composing: capell-navigation::components.breadcrumbs": [
                         [
                             "<vendor>/laravel/framework/src/Illuminate/View/Concerns/ManagesEvents.php",
@@ -271,6 +285,11 @@
                         ]
                     ],
                     "eloquent.deleted: Capell\\Navigation\\Models\\Navigation": [
+                        [
+                            "<package:core>/src/Models/Concerns/HasPublishDates.php",
+                            "static Capell\\Navigation\\Models\\Navigation(Illuminate\\Database\\Eloquent\\Model $record):void",
+                            []
+                        ],
                         "Capell\\Navigation\\Observers\\NavigationObserver@deleted"
                     ],
                     "eloquent.deleting: Capell\\Navigation\\Models\\Navigation": [
@@ -364,6 +383,21 @@
                             "entry": [
                                 "<package>/src/Providers/NavigationServiceProvider.php",
                                 "Capell\\Navigation\\Providers\\NavigationServiceProvider::handlePageUrlChanged(Capell\\Core\\Events\\PageUrlChanged $event):void bound=Capell\\Navigation\\Providers\\NavigationServiceProvider source=1d647f8763d142d5e363033a4603b44d",
+                                []
+                            ]
+                        }
+                    ],
+                    "Capell\\Core\\Events\\StoredCopiesOutdated": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<package:frontend>/src/Support/Bootstrap/FrontendEventBootstrapper.php",
+                                "static Capell\\Frontend\\Support\\Bootstrap\\FrontendEventBootstrapper():mixed",
+                                []
+                            ],
+                            "entry": [
+                                "<package>/src/Actions/BuildNavigationRenderModelAction.php",
+                                "static Capell\\Navigation\\Actions\\BuildNavigationRenderModelAction::flushPageCache():void source=767c9dcc37fbeafb9280e3b44fe91811",
                                 []
                             ]
                         }

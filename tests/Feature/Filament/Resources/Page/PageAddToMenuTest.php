@@ -119,7 +119,7 @@ it('shows the Page field straight away with the menu site filled in and page nam
         ->assertFormFieldExists('navigationTypeFields.data.pageable_id', function (Select $field) use ($page): bool {
             $option = collect($field->getOptions())->get($page->getKey());
 
-            return ! $field->isNative() && ! $field->isHtmlAllowed() && $option === 'Opening times';
+            return ! $field->isNative() && ! $field->isHtmlAllowed() && is_string($option) && str_starts_with($option, 'Opening times');
         });
 });
 

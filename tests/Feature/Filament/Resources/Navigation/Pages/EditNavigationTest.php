@@ -6,6 +6,7 @@ use Capell\Core\Models\Language;
 use Capell\Core\Models\Page;
 use Capell\Core\Models\PageUrl;
 use Capell\Core\Models\Site;
+use Capell\Navigation\Actions\AddPageToNavigationAction;
 use Capell\Navigation\Actions\BuildNavigationRenderModelAction;
 use Capell\Navigation\Actions\CheckSavedNavigationItemsAction;
 use Capell\Navigation\Data\NavigationItemAvailabilityData;
@@ -16,6 +17,8 @@ use Capell\Navigation\Models\Navigation;
 use Capell\Navigation\Support\Registry\NavigationHandleRegistry;
 use Capell\Tests\Support\Concerns\CreatesAdminUser;
 use Dom\HTMLDocument;
+use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Str;
@@ -133,7 +136,7 @@ it('preserves a registered custom key through an edit save', function (): void {
     }
 });
 
-it('shows the saved content impact before a navigation is saved', function (): void {
+it('says in one line how many pages show the menu, and lists them when it is opened', function (): void {
     $language = Language::query()->firstOrFail();
     $site = Site::factory()->language($language)->withTranslations(siteDomainData: [
         'domain' => 'example.test',
@@ -146,15 +149,40 @@ it('shows the saved content impact before a navigation is saved', function (): v
 
     $navigation = Navigation::factory()->site($site)->language($language)->create();
 
-    livewire(EditNavigation::class, [
+    $html = livewire(EditNavigation::class, [
         'record' => $navigation->getRouteKey(),
     ])
         ->assertSuccessful()
-        ->assertSee(__('capell-navigation::generic.impact_preview'))
-        ->assertSee('Home')
-        ->assertSee('http://example.test/home')
-        ->assertSee(__('capell-navigation::generic.impact_preview_cache'))
-        ->assertSee(__('capell-navigation::generic.impact_preview_reversibility'));
+        ->html();
+
+    $listed = array_map(static fn (string $text): string => preg_quote(e($text), '/'), [
+        'Home',
+        'http://example.test/home',
+        __('capell-navigation::generic.impact_preview_cache'),
+        __('capell-navigation::generic.impact_preview_reversibility'),
+    ]);
+
+    expect($html)->toMatch('/<details>\s*<summary[^>]*>\s*Shown on 1 page\s*<\/summary>.*' . implode('.*', $listed) . '.*<\/details>/s');
+});
+
+it('keeps Delete in the More menu, last, instead of as a red button at the top', function (): void {
+    $navigation = Navigation::factory()->create();
+
+    $page = livewire(EditNavigation::class, ['record' => $navigation->getRouteKey()])->instance();
+    assert($page instanceof EditNavigation);
+    $header = $page->getCachedHeaderActions();
+
+    expect($header)->toHaveCount(1);
+
+    $more = $header[0];
+    assert($more instanceof ActionGroup);
+    // Delete stands apart, below a line of its own.
+    $last = array_last($more->getActions());
+    $last = $last instanceof ActionGroup ? array_last($last->getActions()) : $last;
+    assert($last instanceof Action);
+
+    expect($more->getLabel())->toBe(__('capell-admin::button.more'))
+        ->and($last->getName())->toBe('delete');
 });
 
 it('can save', function (): void {
@@ -338,7 +366,11 @@ it('checks saved targets on the real form and agrees with anonymous rendered nav
     $check = view('capell-navigation::filament.forms.saved-items-check', [
         'rows' => CheckSavedNavigationItemsAction::run($navigation),
     ])->render();
-    expect($check)->not->toContain('Confidential target title');
+    expect($check)->not->toContain('Confidential target title')
+        // Each item goes by its own label or its page's name; only a page out of reach is left with its place in the list.
+        ->toContain(e($ready->name), e($scheduled->name), e($disabled->name), 'Hidden item', 'Item 4')
+        ->not->toContain('Item 1<')
+        ->not->toContain('Item 5<');
 
     auth()->logout();
     BuildNavigationRenderModelAction::flushPageCache();
@@ -391,4 +423,34 @@ it('explains nested omissions and anonymous audience conditions', function (): v
     expect(array_map(static fn (NavigationItemAvailabilityData $row): string => $row->status, $rows))
         ->toBe(['hidden', 'parent_omitted', 'audience', 'ready', 'invalid_url'])
         ->and($rows[1]->position)->toBe('1.1');
+});
+
+it('says that the menu changed after it was opened before it saves over the change, and keeps the work', function (): void {
+    $site = Site::factory()->withTranslations()->create();
+    $page = Page::factory()->site($site)->create();
+    $menu = Navigation::factory()->site($site)->create(['name' => 'Main menu', 'language_id' => null, 'items' => []]);
+    $count = static fn (): int => count($menu->refresh()->items ?? []);
+
+    $editor = livewire(EditNavigation::class, ['record' => $menu->getRouteKey()])->fillForm(['name' => 'My name']);
+
+    AddPageToNavigationAction::run($page, $menu);
+
+    $editor->call('save')
+        ->assertHasNoFormErrors()
+        ->assertNotified(__('capell-navigation::navigation.changed_meanwhile.title'))
+        ->assertSchemaStateSet(['name' => 'My name']);
+
+    expect($count())->toBe(1)
+        ->and($menu->name)->toBe('Main menu');
+
+    // Told once, the person may still decide for their own version.
+    $editor->call('save')->assertHasNoFormErrors();
+
+    expect($count())->toBe(0)
+        ->and($menu->name)->toBe('My name');
+
+    // Their own save is no change made elsewhere.
+    $editor->fillForm(['name' => 'My second name'])->call('save')->assertHasNoFormErrors();
+
+    expect($menu->refresh()->name)->toBe('My second name');
 });

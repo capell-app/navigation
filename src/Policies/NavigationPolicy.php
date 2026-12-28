@@ -6,6 +6,7 @@ namespace Capell\Navigation\Policies;
 
 use Capell\Admin\Policies\Concerns\ResolvesShieldPermission;
 use Capell\Admin\Support\SiteScope;
+use Capell\Core\Contracts\Permissions\UserAccess;
 use Capell\Navigation\Models\Navigation;
 use Illuminate\Foundation\Auth\User;
 use Throwable;
@@ -100,7 +101,7 @@ class NavigationPolicy
 
     private function hasPermission(User $user, string $permission): bool
     {
-        return SiteScope::isGlobalActor($user) || $user->checkPermissionTo($permission);
+        return SiteScope::isGlobalActor($user) || resolve(UserAccess::class)->hasPermission($user, $permission);
     }
 
     private function canUseNavigationSite(User $user, Navigation $navigation): bool
@@ -110,7 +111,7 @@ class NavigationPolicy
         }
 
         try {
-            return $user->getAssignedSiteIds()->contains((int) $navigation->site_id);
+            return resolve(UserAccess::class)->assignedSiteIds($user)->contains((int) $navigation->site_id);
         } catch (Throwable) {
             return false;
         }

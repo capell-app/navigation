@@ -19,6 +19,11 @@ return [
         'preview' => ':type: :target',
         'page_missing' => ':type: not found',
     ],
+    'changed_meanwhile' => [
+        'title' => 'This menu was changed after you opened it',
+        'body' => 'Nothing was saved, and your changes are still here. Reload to see the newer menu, or save again to replace it with yours.',
+        'reload' => 'Reload',
+    ],
     'delete_bulk_modal' => [
         'heading' => 'Delete these menus?',
         'description' => 'For each selected record: This hides the menu and its items. Any theme header, footer or layout showing it loses that navigation until the menu is restored or replaced. Linked pages are unchanged. Restore from the deleted records filter.',

@@ -14,6 +14,9 @@ use Override;
  */
 class CreateNavigation extends CreateRecord
 {
+    /** The menu, its page references and its key are saved together, or not at all. */
+    protected ?bool $hasDatabaseTransactions = true;
+
     /** @return class-string<NavigationResource> */
     #[Override]
     public static function getResource(): string

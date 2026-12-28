@@ -83,6 +83,59 @@ it('skips command navigation generation when a filtered site has no home page', 
         ->expectsOutputToContain('Skipping site "Navigation Without Home": no home page found.');
 });
 
+/*
+ * Bug caught: setup asked for a site by a name it no longer has made no menu and still read "Navigation setup complete."
+ */
+it('names a site it was asked to set up and did not find', function (): void {
+    $language = Language::factory()->english()->create();
+    $site = Site::factory()
+        ->language($language)
+        ->withTranslations($language)
+        ->create(['name' => 'Renamed Since']);
+
+    navigationCommand('capell:navigation-setup', ['--sites' => 'First Name,Renamed Since'])
+        ->assertSuccessful()
+        ->expectsOutputToContain('Skipping "First Name": no site has this name.')
+        ->doesntExpectOutputToContain('Skipping "Renamed Since": no site has this name.')
+        ->expectsOutputToContain('Setting up navigation for "Renamed Since"');
+
+    expect(Navigation::query()->where('site_id', $site->getKey())->exists())->toBeFalse();
+});
+
+it('leaves a menu alone that is there when setup runs again', function (): void {
+    $language = Language::factory()->english()->create();
+    $site = Site::factory()
+        ->language($language)
+        ->withTranslations($language)
+        ->create(['name' => 'Site In Use']);
+
+    $blueprintCreator = resolve(BlueprintCreator::class);
+    $blueprintCreator->createNavigationType()->update(['default' => true, 'status' => true]);
+    $homePageType = $blueprintCreator->homePageType();
+    $homePageType->update(['status' => true]);
+
+    Page::factory()
+        ->site($site)
+        ->type($homePageType)
+        ->withTranslations(capell_test_collect([$language]), ['title' => 'Home', 'label' => 'Home'])
+        ->create(['name' => 'Home', 'visible_from' => now()->subDay()]);
+
+    navigationCommand('capell:navigation-setup', ['--sites' => 'Site In Use'])->assertSuccessful()->run();
+
+    $menus = Navigation::query()->where('site_id', $site->getKey());
+    $main = $menus->clone()->where('key', NavigationHandle::Main->value)->sole();
+
+    expect($main->items)->toHaveCount(1);
+
+    $main->update(['items' => []]);
+    $menus->clone()->where('key', NavigationHandle::Footer->value)->sole()->forceDelete();
+
+    navigationCommand('capell:navigation-setup', ['--sites' => 'Site In Use'])->assertSuccessful()->run();
+
+    expect($main->refresh()->items)->toHaveCount(0)
+        ->and($menus->clone()->where('key', NavigationHandle::Footer->value)->count())->toBe(1);
+});
+
 /**
  * @param  array<string, mixed>  $parameters
  */

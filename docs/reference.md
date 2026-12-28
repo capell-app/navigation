@@ -29,6 +29,7 @@ Navigation is an **Available** Capell package in the **Capell Essentials** produ
 - `packages/navigation/database/migrations/2026_06_04_000001_create_navigation_page_references_table.php`
 - `packages/navigation/database/migrations/2026_08_28_000003_change_navigation_visibility_to_datetime.php`
 - `packages/navigation/database/migrations/2026_11_14_000001_scope_navigation_key_uniqueness_to_active_menus.php`
+- `packages/navigation/database/migrations/2026_12_23_000010_store_navigation_items_as_a_list.php`
 
 ### Models
 
@@ -84,14 +85,17 @@ Navigation is an **Available** Capell package in the **Capell Essentials** produ
 - `CheckSavedNavigationItemsAction`
 - `EnsureNavigationItemKeysAction`
 - `ExportNavigationSiteSpecAction`
+- `MovePageInNavigationAction`
 - `RemovePageFromNavigationAction`
 - `ReorderNavigationItemsAction`
 - `ReplicateSiteNavigationsAction`
 - `ResolveNavigationCacheExpiryAction`
 - `ResolveNavigationItemModelsAction`
+- `ResolveNavigationItemNamesAction`
 - `ResolvePublicNavigationPagesAction`
 - `ScalarizeNavigationDataAction`
 - `SeedNavigationScreenshotFixtureAction`
+- `SetupNavigationPackageAction`
 - `SyncNavigationPageReferencesAction`
 
 ### Data objects
@@ -109,6 +113,10 @@ Navigation is an **Available** Capell package in the **Capell Essentials** produ
 - `capell:navigation-demo`
 - `capell:navigation-setup`
 - `capell:navigation:screenshot-fixture`
+
+### Manifest action API
+
+- `setup: Capell\Navigation\Actions\SetupNavigationPackageAction`
 
 ### Console command classes
 
@@ -157,7 +165,7 @@ Navigation is an **Available** Capell package in the **Capell Essentials** produ
 - Required tables: `navigations`, `navigation_page_references`.
 - Models: `Navigation`.
 - Core record references in migrations: `sites via site_id`, `languages via language_id`.
-- Migration files: `2026_05_10_190860_01_create_navigations_table.php`, `2026_06_04_000001_create_navigation_page_references_table.php`, `2026_08_28_000003_change_navigation_visibility_to_datetime.php`, `2026_11_14_000001_scope_navigation_key_uniqueness_to_active_menus.php`.
+- Migration files: `2026_05_10_190860_01_create_navigations_table.php`, `2026_06_04_000001_create_navigation_page_references_table.php`, `2026_08_28_000003_change_navigation_visibility_to_datetime.php`, `2026_11_14_000001_scope_navigation_key_uniqueness_to_active_menus.php`, `2026_12_23_000010_store_navigation_items_as_a_list.php`.
 - Migration impact: run host migrations through the package install flow before opening package surfaces.
 - Deletion/retention behaviour: migrations declare cascade-on-delete relationships; no timed pruning or retention schedule is declared in `capell.json`.
 

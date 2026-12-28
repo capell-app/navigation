@@ -185,6 +185,7 @@ it('declares navigation extension surfaces and contribution contracts', function
                     '2026_06_04_000001_create_navigation_page_references_table',
                     '2026_08_28_000003_change_navigation_visibility_to_datetime',
                     '2026_11_14_000001_scope_navigation_key_uniqueness_to_active_menus',
+                    '2026_12_23_000010_store_navigation_items_as_a_list',
                 ],
             ],
             [

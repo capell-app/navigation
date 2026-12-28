@@ -11,6 +11,7 @@ use Capell\Core\Models\Language;
 use Capell\Core\Models\Page;
 use Capell\Core\Models\Site;
 use Capell\Navigation\Enums\NavigationItemType;
+use Capell\Navigation\Models\Navigation;
 use Capell\Navigation\Support\Creator\NavigationCreator;
 use Lorisleiva\Actions\Concerns\AsFake;
 use Lorisleiva\Actions\Concerns\AsObject;
@@ -50,6 +51,10 @@ final class ApplyNavigationSiteSpecAction implements SiteSpecApplier
         throw_unless($language instanceof Language, RuntimeException::class, 'Unable to resolve a language for SiteSpec navigation application.');
 
         foreach ($spec->navigations as $navigationSpec) {
+            if ($spec->initialVisibility !== 'public' && $this->changedByPerson($navigationSpec->key, $site, $language)) {
+                continue;
+            }
+
             $navigation = $this->navigationCreator->footerNavigation(
                 site: $site,
                 language: $language,
@@ -61,6 +66,17 @@ final class ApplyNavigationSiteSpecAction implements SiteSpecApplier
                 'items' => $this->items($navigationSpec, $site, $language, $pagesBySlug),
             ])->save();
         }
+    }
+
+    /** A draft SiteSpec, such as guided setup's, leaves a menu somebody has saved as they left it. */
+    private function changedByPerson(string $key, Site $site, Language $language): bool
+    {
+        return Navigation::query()
+            ->whereBelongsTo($site)
+            ->whereBelongsTo($language)
+            ->where('key', $key)
+            ->whereNotNull('updated_by')
+            ->exists();
     }
 
     /**

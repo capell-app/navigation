@@ -32,7 +32,7 @@ final class ExportNavigationSiteSpecAction implements SiteSpecExporter
     use AsFake;
     use AsObject;
 
-    /** Item keys the applier writes or that only identify the item; anything else is not restored. */
+    /** Fields the applier writes, and `key`, which only tells one item of a menu from another: a restored item gets its own. Anything else is not restored. */
     private const array RestoredItemKeys = ['label', 'type', 'data', 'children', 'key', 'active', 'is_visible'];
 
     /** Data keys the applier writes for a page item. */
@@ -239,11 +239,6 @@ final class ExportNavigationSiteSpecAction implements SiteSpecExporter
 
         if (($item['active'] ?? null) !== null) {
             return 'it has stored active state, which a SiteSpec cannot carry.';
-        }
-
-        // The item key reaches render data, and the applier never writes it back.
-        if (filled($item['key'] ?? null)) {
-            return 'it has an item key, which a SiteSpec cannot carry.';
         }
 
         $data = $item['data'] ?? null;

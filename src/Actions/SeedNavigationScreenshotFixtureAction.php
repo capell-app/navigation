@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Capell\Navigation\Actions;
 
+use Capell\Core\Models\Layout;
 use Capell\Core\Models\Page;
 use Capell\Core\Models\Site;
 use Capell\Navigation\Models\Navigation;
@@ -38,15 +39,27 @@ final class SeedNavigationScreenshotFixtureAction
         }
 
         $site = Site::query()->firstOrFail();
-        $page = Page::query()->where('site_id', $site->id)->where('name', 'Navigation screenshot guide')->first();
-        $page ??= Page::factory()->site($site)->withTranslations(data: ['title' => 'Navigation screenshot guide'])->create(['name' => 'Navigation screenshot guide']);
-        $navigation = Navigation::query()->where('site_id', $site->id)->where('key', 'screenshot-main-menu')->first();
+        $page = Page::query()->where('site_id', $site->id)->where('name', 'Visiting us')->first();
+        // The factory would also make a layout with a made-up name, which the list of layouts shows.
+        $page ??= Page::factory()->site($site)->withTranslations(data: ['title' => 'Visiting us'])->create(array_filter([
+            'name' => 'Visiting us',
+            'layout_id' => Layout::query()->where('key', 'default')->value('id'),
+        ]));
+        // The factory writes filler text, which the page form shows.
+        $page->translations()->update(['content' => '<p>We are on School Lane, two minutes from the bus stop. The door and the toilets are step-free.</p><p>Open Tuesday to Saturday from 10am. There is no need to book, and dogs are welcome.</p>']);
+        $home = Page::query()->where('site_id', $site->id)->where('meta->theme_demo->surface', 'homepage')->first();
+        $navigation = Navigation::query()->where('site_id', $site->id)->where('key', 'visitor-menu')->first();
         $navigation ??= Navigation::factory()->site($site)->create([
-            'key' => 'screenshot-main-menu',
-            'name' => 'Screenshot main menu',
+            'key' => 'visitor-menu',
+            'name' => 'Visitor menu',
             'language_id' => $site->language_id,
         ]);
-        $navigation->items = [['type' => 'page', 'data' => ['pageable_id' => $page->id, 'pageable_type' => $page->getMorphClass()], 'children' => []]];
+        // The factory would make a menu type with a made-up name, which the menu form shows.
+        $navigation->blueprint_id = Navigation::query()->where('site_id', $site->id)->where('key', 'main')->value('blueprint_id') ?? $navigation->blueprint_id;
+        $navigation->items = array_map(
+            static fn (Page $target): array => ['type' => 'page', 'data' => ['pageable_id' => $target->id, 'pageable_type' => $target->getMorphClass()], 'children' => []],
+            array_values(array_filter([$home, $page])),
+        );
         $navigation->save();
 
         return $page;

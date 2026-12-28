@@ -29,7 +29,7 @@ function navigationReplicateItem(mixed $item): NavigationItemData
 function navigationReplicateFirstItem(mixed $items): NavigationItemData
 {
     if ($items instanceof DataCollection) {
-        return navigationReplicateItem($items[0] ?? null);
+        return navigationReplicateItem(array_values($items->all())[0] ?? null);
     }
 
     if ($items instanceof Collection) {

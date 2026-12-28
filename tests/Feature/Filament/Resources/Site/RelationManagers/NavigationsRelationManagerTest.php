@@ -49,3 +49,16 @@ it('can search navigations', function (): void {
         ->assertCountTableRecords(1)
         ->assertCanSeeTableRecords([$navigation]);
 });
+
+it('says in plain words what the menus of a site are, in each language', function (string $locale, string $words): void {
+    // Bug caught: the line read "Navigations which belong to this site".
+    test()->actingAsAdmin();
+    app()->setLocale($locale);
+
+    livewire(NavigationsRelationManager::class, ['ownerRecord' => Site::factory()->create(), 'pageClass' => EditSite::class])
+        ->assertSuccessful()
+        ->assertSee($words);
+})->with([
+    'English' => ['en', 'These menus belong to this site.'],
+    'German' => ['de', 'Diese Menüs gehören zu dieser Website.'],
+]);

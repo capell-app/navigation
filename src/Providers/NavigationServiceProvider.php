@@ -9,6 +9,7 @@ use Capell\Admin\Data\AdminSurfaceContributionData;
 use Capell\Admin\Enums\SchemaExtenderEnum;
 use Capell\Admin\Facades\CapellAdmin;
 use Capell\Core\Actions\Install\RegisterCommandsInCurrentProcessAction;
+use Capell\Core\Contracts\Pageable;
 use Capell\Core\Contracts\SiteSpec\SiteSpecApplier;
 use Capell\Core\Contracts\SiteSpec\SiteSpecExporter;
 use Capell\Core\Data\BlueprintSubjectDescriptorData;
@@ -35,6 +36,7 @@ use Capell\Frontend\Support\Render\FrontendHookRegistrar;
 use Capell\Frontend\Support\Render\RenderHookRegistry;
 use Capell\Navigation\Actions\ApplyNavigationSiteSpecAction;
 use Capell\Navigation\Actions\BuildNavigationRenderModelAction;
+use Capell\Navigation\Actions\BuildPageNavigationReferencesAction;
 use Capell\Navigation\Actions\ExportNavigationSiteSpecAction;
 use Capell\Navigation\Adapters\ApplicationNavigationResolverAdapter;
 use Capell\Navigation\Adapters\NavigationNamesResolverAdapter;
@@ -52,6 +54,7 @@ use Capell\Navigation\Filament\Extenders\NavigationSiteExtender;
 use Capell\Navigation\Filament\Resources\Navigations\NavigationResource;
 use Capell\Navigation\Listeners\ReplicateSiteNavigationsListener;
 use Capell\Navigation\Models\Navigation;
+use Capell\Navigation\Observers\NavigationObserver;
 use Capell\Navigation\Policies\NavigationPolicy;
 use Capell\Navigation\Support\ContentGraph\NavigationContentGraphExtractor;
 use Capell\Navigation\Support\NavigationFrontendRuntimeManifestContributor;
@@ -63,7 +66,9 @@ use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\View;
@@ -148,6 +153,14 @@ final class NavigationServiceProvider extends ServiceProvider
             $this->app->instance(self::SiteSpecApplierRegisteredFlag, true);
         }
 
+        // Core asks this in the box that deletes pages. A Core that does not know it yet never does.
+        // A menu kept in several languages is one menu, as under In menus in the page editor.
+        $this->app->instance('capell.admin.menus-linking-to-pages', static fn (array $pages): int => collect($pages)
+            ->whereInstanceOf(Pageable::class)
+            ->flatMap(static fn (Pageable $page): Collection => BuildPageNavigationReferencesAction::run($page)
+                ->map(static fn (Navigation $menu): string => ($menu->site_id ?? 'global') . '|' . $menu->key))
+            ->unique()
+            ->count());
         $this->app->singleton(NavigationPageSyncer::class, NavigationPageSyncerAdapter::class);
         $this->app->singleton(NavigationNamesResolver::class, NavigationNamesResolverAdapter::class);
         $this->app->singleton(ApplicationNavigationResolver::class, ApplicationNavigationResolverAdapter::class);
@@ -371,9 +384,23 @@ final class NavigationServiceProvider extends ServiceProvider
         Event::listen(SiteReplicated::class, ReplicateSiteNavigationsListener::class);
         Event::listen(PageUrlChanged::class, $this->handlePageUrlChanged(...));
         Event::listen([PageSaved::class, PageDeleted::class], $this->handlePageEligibilityChanged(...));
+        // By name, as not every supported Core has it: a server stopped before it could clear what a save changed.
+        Event::listen('Capell\Core\Events\StoredCopiesOutdated', BuildNavigationRenderModelAction::flushPageCache(...));
         Event::listen(PageDeleted::class, $this->handlePageDeleted(...));
+        Event::listen('capell.references-moved: navigations', $this->handleMenuItemsMoved(...));
 
         return $this;
+    }
+
+    /**
+     * Publishing points menu items at a page's published copy without saving the menu, so do what a save does.
+     *
+     * @param  list<int>  $menuIds
+     */
+    private function handleMenuItemsMoved(array $menuIds): void
+    {
+        DB::afterCommit(static fn () => Navigation::query()->withoutGlobalScopes()->whereKey($menuIds)->get()
+            ->each(resolve(NavigationObserver::class)->saved(...)));
     }
 
     private function registerContentGraphExtractors(): self

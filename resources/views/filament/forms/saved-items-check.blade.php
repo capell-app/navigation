@@ -10,7 +10,7 @@
                 >
                     <span
                         class="font-medium"
-                        >{{ __('capell-navigation::generic.saved_item_position', ['position' => $row->position]) }}</span
+                        >{{ $row->label ?? __('capell-navigation::generic.saved_item_position', ['position' => $row->position]) }}</span
                     >
                     <p>{{ __('capell-navigation::generic.saved_item_status.' . $row->status) }}</p>
                 </li>

@@ -2,13 +2,18 @@
 
 declare(strict_types=1);
 
+use Capell\Core\Models\Blueprint;
 use Capell\Core\Models\Language;
 use Capell\Core\Models\Page;
 use Capell\Core\Models\Site;
+use Capell\Navigation\Enums\NavigationHandle;
 use Capell\Navigation\Enums\NavigationItemType;
+use Capell\Navigation\Enums\NavigationPurpose;
+use Capell\Navigation\Filament\Resources\Navigations\NavigationResource;
 use Capell\Navigation\Filament\Resources\Navigations\Pages\ListNavigations;
 use Capell\Navigation\Models\Navigation;
 use Capell\Tests\Support\Concerns\CreatesAdminUser;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Tabs\Tab;
 use Illuminate\Database\Eloquent\Factories\Sequence;
 
@@ -231,4 +236,60 @@ it('refreshes badges in a tab schema built before menu creation', function (): v
     Navigation::factory()->site($site)->create();
 
     expect($tab->getBadge())->toBe('1');
+});
+
+it('asks only what a new menu is for, its name, site and language, then opens the menu', function (): void {
+    $site = Site::factory()->default()->withTranslations()->create();
+    Blueprint::factory()->navigation()->create();
+
+    $component = livewire(ListNavigations::class)
+        ->mountAction('create')
+        ->assertActionDataSet(['name' => NavigationPurpose::Main->defaultName(), 'site_id' => $site->getKey()])
+        ->assertMountedActionModalSee([__('capell-navigation::generic.purpose')])
+        ->assertMountedActionModalDontSee([
+            __('capell-navigation::generic.starter_empty_heading'),
+            __('capell-navigation::generic.component_overrides'),
+        ])
+        ->callMountedAction()
+        ->assertHasNoActionErrors();
+
+    $menu = Navigation::query()->sole();
+
+    expect($menu->key)->toBe(NavigationHandle::Main->value)
+        ->and($menu->site_id)->toBe($site->getKey());
+
+    $component->assertRedirect(NavigationResource::getUrl('edit', ['record' => $menu->getKey()]));
+});
+
+it('suggests the first built-in menu the site does not have yet', function (): void {
+    $site = Site::factory()->default()->withTranslations()->create();
+    Blueprint::factory()->navigation()->create();
+    Navigation::factory()->site($site)->create(['key' => NavigationHandle::Main->value, 'language_id' => $site->language_id]);
+
+    livewire(ListNavigations::class)
+        ->mountAction('create')
+        ->assertActionDataSet(['name' => NavigationPurpose::Footer->defaultName(), 'key' => NavigationHandle::Footer->value])
+        ->callMountedAction()
+        ->assertHasNoActionErrors();
+
+    expect(Navigation::query()->where('key', NavigationHandle::Footer->value)->exists())->toBeTrue();
+});
+
+it('keeps the advanced choices of a new custom menu closed', function (): void {
+    $site = Site::factory()->default()->withTranslations()->create();
+    $blueprint = Blueprint::factory()->navigation()->create();
+    foreach (NavigationHandle::cases() as $handle) {
+        Navigation::factory()->site($site)->create(['key' => $handle->value, 'language_id' => $site->language_id, 'blueprint_id' => $blueprint->getKey()]);
+    }
+
+    $component = livewire(ListNavigations::class)
+        ->mountAction('create')
+        ->assertActionDataSet(['purpose' => NavigationPurpose::Custom, 'name' => null]);
+    $page = $component->instance();
+    assert($page instanceof ListNavigations);
+    $advanced = collect($page->getSchema('mountedActionSchema0')?->getFlatComponents(withHidden: true))
+        ->first(fn (mixed $item): bool => $item instanceof Section && $item->getHeading() === __('capell-navigation::generic.advanced'));
+    assert($advanced instanceof Section);
+
+    expect($advanced->isCollapsed())->toBeTrue();
 });

@@ -16,11 +16,11 @@ Navigation is how you build the menus visitors use to move around a site. Create
 
 ## Initial setup
 
-Install the package and run its migrations before creating menus. An integrator can then run `capell:navigation-setup`; use `--sites="Site name,Another site"` to limit setup to named sites. Setup creates or updates the **Main**, **Footer**, and **Sub-footer** menus for each selected site. It skips a site that does not yet have a home page, so create the site home page first and rerun setup if needed.
+Install the package and run its migrations before creating menus. An integrator can then run `capell:navigation-setup`; use `--sites="Site name,Another site"` to limit setup to named sites. Setup creates the **Main**, **Footer**, and **Sub-footer** menus that a selected site does not have yet, and leaves the ones it has as they are. It skips a site that does not yet have a home page, so create the site home page first and rerun setup if needed.
 
 ## Create a menu
 
-Go to **Website > Menus** or open the **Menus** list on a site. Give the menu a name, choose its **Key**, site, and language, then save it. The built-in keys are **Main**, **Footer**, and **Sub-footer**; selecting a key is how the theme identifies which menu to render. There is no separate Header or Footer assignment control.
+Go to **Website > Menus** or open the **Menus** list on a site. Press **New Menu**, choose what the menu is for, and check its name, site and language. The menu then opens so that you can add its items. **Main menu**, **Footer menu** and **Sub-footer menu** are the places a theme shows a menu; choose **Custom menu** only when your developer gave you a key.
 
 A key can be used only once for the same site and language. Use a language-specific menu when its labels or structure differ; a menu without a language acts as a fallback. At render time, Capell prefers an eligible menu for the current site over a global menu. A language-specific match is used when available.
 
@@ -28,11 +28,18 @@ Use the list filters to find menus by site, language, or key. Site-scoped admins
 
 ## Build menu items
 
-In the **Items** tab, use **Add navigation item** and choose the type that fits:
+In the **Items** tab, press **Add menu item**, choose the page and press **Add**. The name follows the page until you type another. Each page is listed with its address, and a draft says **Draft**.
 
-- **Page** for a page or another pageable record; turn on **Auto children** only when child pages should supply the submenu.
-- **Link** or **External link** for a safe URL. Set the target when it should open in a new context.
-- **Heading** for a non-link label that groups surrounding menu items.
+To link to something else, press **Type an address instead** and give the address and a name.
+
+Everything else is behind **More options**, which opens by itself when something in it has been set:
+
+- **Type**: a page, a link, an external link, or a heading that groups the items below it.
+- **Kind of page**: shown when another extension adds a kind, such as articles.
+- **Auto children**: turn it on only when child pages should supply the submenu.
+- Where the link opens, who sees it, its icon and how its dropdown looks.
+
+Editing an item shows the same two fields. Saving keeps every option you did not change.
 
 Drag items to reorder them or nest them below another item. A parent item can use a standard dropdown or a mega-menu layout; mega menus also expose column, panel-heading, description, and optional panel-link fields.
 

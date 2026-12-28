@@ -73,7 +73,7 @@ it('removes a permanently deleted page from every menu and drops its page refere
 
     $itemPageIds = static fn (Navigation $menu): array => capell_test_collect(Navigation::withTrashed()->whereKey($menu->getKey())->firstOrFail()->items)
         ->map(static fn (mixed $item): mixed => data_get($item, 'data.pageable_id'))
-        ->all();
+        ->values()->all();
 
     expect($itemPageIds($navigation))->toBe([$kept->getKey()])
         ->and($itemPageIds($binned))->toBe([])

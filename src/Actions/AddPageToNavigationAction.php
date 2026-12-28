@@ -8,6 +8,7 @@ use Capell\Core\Contracts\Pageable;
 use Capell\Navigation\Data\NavigationItemData;
 use Capell\Navigation\Enums\NavigationItemType;
 use Capell\Navigation\Models\Navigation;
+use Capell\Navigation\Support\NavigationPlaces;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
@@ -18,7 +19,7 @@ use Lorisleiva\Actions\Concerns\AsObject;
 use Spatie\LaravelData\DataCollection;
 
 /**
- * @method static void run(Pageable $page, Navigation $navigation, ?string $label = null, ?Authenticatable $actor = null)
+ * @method static bool run(Pageable $page, Navigation $navigation, ?string $label = null, ?Authenticatable $actor = null, string $place = NavigationPlaces::END)
  */
 class AddPageToNavigationAction
 {
@@ -28,17 +29,19 @@ class AddPageToNavigationAction
     /**
      * Pass the person asking as $actor when a person, not the system, chose the menu: the
      * page is then added only when they may update that menu.
+     *
+     * False when the item named by the place is gone, and the page went to the end of that level instead.
      */
-    public function handle(Pageable $page, Navigation $navigation, ?string $label = null, ?Authenticatable $actor = null): void
+    public function handle(Pageable $page, Navigation $navigation, ?string $label = null, ?Authenticatable $actor = null, string $place = NavigationPlaces::END): bool
     {
         throw_if(
             $actor instanceof Authenticatable && ! Gate::forUser($actor)->allows('update', $navigation),
             AuthorizationException::class,
         );
 
-        DB::transaction(function () use ($label, $navigation, $page): void {
+        return DB::transaction(function () use ($label, $navigation, $page, $place): bool {
             if ($navigation->getKey() === null) {
-                return;
+                return true;
             }
 
             /** @var Navigation $lockedNavigation */
@@ -48,16 +51,14 @@ class AddPageToNavigationAction
                 ->first();
 
             if (! $lockedNavigation instanceof Navigation) {
-                return;
+                return true;
             }
 
             if ($this->pageExistsInNavigation($lockedNavigation, $page)) {
-                return;
+                return true;
             }
 
-            $items = $this->navigationItemsArray($lockedNavigation);
-
-            $items[(string) Str::uuid()] = [
+            $placed = NavigationPlaces::insert($this->navigationItemsArray($lockedNavigation), $place, (string) Str::uuid(), [
                 'label' => $label,
                 'type' => NavigationItemType::Page->value,
                 'data' => [
@@ -66,9 +67,11 @@ class AddPageToNavigationAction
                     'pageable_type' => $page->getMorphClass(),
                 ],
                 'children' => [],
-            ];
+            ]);
 
-            $lockedNavigation->update(['items' => $items]);
+            $lockedNavigation->update(['items' => $placed['items']]);
+
+            return $placed['found'];
         });
     }
 

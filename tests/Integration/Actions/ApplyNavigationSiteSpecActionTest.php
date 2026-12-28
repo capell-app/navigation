@@ -11,6 +11,8 @@ use Capell\Core\Support\SiteSpec\SiteSpecApplierRegistry;
 use Capell\Navigation\Actions\ApplyNavigationSiteSpecAction;
 use Capell\Navigation\Enums\NavigationItemType;
 use Capell\Navigation\Models\Navigation;
+use Capell\Navigation\Support\Creator\NavigationCreator;
+use Capell\Tests\Fixtures\Models\User;
 
 it('registers the navigation SiteSpec applier through the stable core tag', function (): void {
     expect(resolve(SiteSpecApplierRegistry::class)->keys())->toContain('navigation')
@@ -56,3 +58,27 @@ it('applies ordered page references and replaces the same site navigation idempo
         ->and($items->pluck('data.pageable_id')->all())->toBe([$about->getKey(), $home->getKey()])
         ->and($items->pluck('data.pageable_type')->all())->toBe([$about->getMorphClass(), $home->getMorphClass()]);
 });
+
+it('leaves a menu somebody has saved alone when the SiteSpec only makes drafts', function (string $visibility, bool $saved, bool $replaced): void {
+    $language = Language::factory()->create(['code' => 'en']);
+    $site = Site::factory()->language($language)->withTranslations()->create();
+    $about = Page::factory()->site($site)->withTranslations(collect([$language]))->create(['name' => 'About']);
+    $menu = resolve(NavigationCreator::class)->footerNavigation(site: $site, language: $language, key: 'main');
+    $menu->forceFill(['name' => 'Our menu', 'updated_by' => $saved ? User::factory()->create()->getKey() : null])->saveQuietly();
+    $spec = CapellSiteSpecData::from([
+        'site' => ['name' => 'Harbour Books'],
+        'theme' => ['key' => 'default'],
+        'pages' => [],
+        'initialVisibility' => $visibility,
+        'navigations' => [['key' => 'main', 'name' => 'Primary navigation', 'pageSlugs' => ['about']]],
+    ]);
+
+    ApplyNavigationSiteSpecAction::run($spec, $site, ['about' => $about]);
+
+    expect($menu->refresh()->name)->toBe($replaced ? 'Primary navigation' : 'Our menu')
+        ->and($menu->items)->toHaveCount($replaced ? 1 : 0);
+})->with([
+    'a saved menu, drafts' => ['private', true, false],
+    'the menu the install made, drafts' => ['private', false, true],
+    'a saved menu, a public import' => ['public', true, true],
+]);

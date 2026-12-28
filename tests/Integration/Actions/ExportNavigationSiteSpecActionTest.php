@@ -143,7 +143,7 @@ it('leaves out items the applier cannot rebuild and says why', function (): void
         ]);
 });
 
-it('leaves out items with extra fields, item keys, other-site links or deleted pages', function (): void {
+it('leaves out items with extra fields, other-site links or deleted pages', function (): void {
     $otherSite = Site::factory()->language($this->language)->withTranslations(siteDomainData: ['domain' => 'other.test'])->create();
     $gone = Page::factory()->site($this->site)->withTranslations($this->language, slug: '/gone')->create(['name' => 'Gone']);
     $navigation = Navigation::factory()->site($this->site)->language($this->language)->create(['blueprint_id' => $this->blueprint->getKey(),
@@ -153,7 +153,6 @@ it('leaves out items with extra fields, item keys, other-site links or deleted p
         'items' => json_encode([
             exportedPageItem($this->home, $this->site, $this->language),
             exportedPageItem($this->home, $this->site, $this->language, ['icon' => 'x']),
-            exportedPageItem($this->about, $this->site, $this->language, ['key' => 'abc']),
             exportedPageItem($this->about, $this->site, $this->language, ['data' => ['site_id' => $otherSite->getKey(), 'pageable_id' => $this->about->getKey(), 'pageable_type' => $this->about->getMorphClass()]]),
             exportedPageItem($gone, $this->site, $this->language),
         ], JSON_THROW_ON_ERROR),
@@ -165,11 +164,10 @@ it('leaves out items with extra fields, item keys, other-site links or deleted p
     $omitted = implode("\n", $part->omitted);
 
     expect(exportedNavigations($part))->toBe([['key' => 'main', 'pageSlugs' => ['home'], 'name' => 'Primary']])
-        ->and($part->omitted)->toHaveCount(4)
+        ->and($part->omitted)->toHaveCount(3)
         ->and($omitted)->toContain('item 2 "Home en": it has fields a SiteSpec cannot carry.')
-        ->and($omitted)->toContain('item 3 "About en": it has an item key, which a SiteSpec cannot carry.')
-        ->and($omitted)->toContain('item 4 "About en": it links to a page on another site.')
-        ->and($omitted)->toContain('item 5 "Gone en": its page no longer exists.');
+        ->and($omitted)->toContain('item 3 "About en": it links to a page on another site.')
+        ->and($omitted)->toContain('item 4 "Gone en": its page no longer exists.');
 });
 
 it('leaves out a navigation that uses another blueprint', function (): void {

@@ -53,3 +53,12 @@ calculation. Its keys carry a version that every menu, page or page URL change m
 so invalidation works on stores without tags (file, database) as well as tagged stores.
 Applications caching prepared navigation can use this action with their handle
 selection and `ScalarizeNavigationDataAction` for enum-free scalar cache payloads.
+
+<!-- example: action setup -->
+
+```php
+<?php
+declare(strict_types=1);
+$package = \Capell\Core\Facades\CapellCore::getPackage('capell-app/navigation');
+\Capell\Navigation\Actions\SetupNavigationPackageAction::run($package);
+```

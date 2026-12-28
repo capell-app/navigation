@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Capell\Core\Models\Language;
 use Capell\Core\Models\Page;
 use Capell\Core\Models\Site;
 use Capell\Navigation\Actions\BuildPageNavigationReferencesAction;
@@ -314,3 +315,39 @@ function navigationReferenceLookupQueries(): array
         ->values()
         ->all());
 }
+
+it('tells the delete box how many different menus link to the pages', function (): void {
+    $site = Site::factory()->create();
+    $pages = Page::factory()->site($site)->count(3)->create();
+    $link = static fn (Page $page): array => [
+        'type' => NavigationItemType::Page->value,
+        'data' => ['pageable_id' => $page->getKey(), 'pageable_type' => $page->getMorphClass()],
+        'children' => [],
+    ];
+    Navigation::factory()->site($site)->items([$link($pages[0]), $link($pages[1])])->create(['name' => 'Both']);
+    Navigation::factory()->site($site)->items([$link($pages[1])])->create(['name' => 'Second only']);
+
+    $menusLinkingTo = resolve('capell.admin.menus-linking-to-pages');
+
+    expect($menusLinkingTo([$pages[0], $pages[1]]))->toBe(2)
+        ->and($menusLinkingTo([$pages[0]]))->toBe(1)
+        ->and($menusLinkingTo([$pages[2]]))->toBe(0);
+});
+
+it('counts a menu kept in two languages once for the delete box, as the page editor does', function (): void {
+    $site = Site::factory()->create();
+    $page = Page::factory()->site($site)->create();
+
+    foreach (Language::factory()->count(2)->create() as $language) {
+        Navigation::factory()->site($site)->language($language)->items([[
+            'type' => NavigationItemType::Page->value,
+            'data' => ['pageable_id' => $page->getKey(), 'pageable_type' => $page->getMorphClass()],
+            'children' => [],
+        ]])->create(['key' => 'main']);
+    }
+
+    $menusLinkingTo = resolve('capell.admin.menus-linking-to-pages');
+
+    expect(BuildPageNavigationReferencesAction::run($page))->toHaveCount(2)
+        ->and($menusLinkingTo([$page]))->toBe(1);
+});

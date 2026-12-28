@@ -285,3 +285,20 @@ it('orders items by the page order', function (): void {
         starterLabel($third, $language),
     ]);
 });
+
+it('keeps the page order whichever page was made first, and goes by name where the order is the same', function (): void {
+    // Bug caught: two pages in the right order came out the wrong way round.
+    [$site, $language] = starterFixture();
+
+    $first = starterPage($site, $language, 'Welcome', ['order' => 1]);
+    $visit = starterPage($site, $language, 'Visit', ['order' => 2]);
+    $about = starterPage($site, $language, 'About', ['order' => 2]);
+    $last = starterPage($site, $language, 'Contact', ['order' => 3]);
+
+    expect(starterLabels($site, $language))->toBe([
+        starterLabel($first, $language),
+        starterLabel($about, $language),
+        starterLabel($visit, $language),
+        starterLabel($last, $language),
+    ]);
+});

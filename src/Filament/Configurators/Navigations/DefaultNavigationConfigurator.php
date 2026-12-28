@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Capell\Navigation\Filament\Configurators\Navigations;
 
+use BackedEnum;
 use Capell\Admin\Contracts\ConfiguratorInterface;
 use Capell\Admin\Contracts\ConfiguratorTypeEnumInterface;
 use Capell\Admin\Enums\SchemaExtenderEnum;
@@ -11,7 +12,6 @@ use Capell\Admin\Filament\Components\Forms\FixedWidthSidebar;
 use Capell\Admin\Filament\Components\Forms\IconPicker;
 use Capell\Admin\Filament\Components\Forms\LanguageSelect;
 use Capell\Admin\Filament\Components\Forms\NameInput;
-use Capell\Admin\Filament\Components\Forms\PageMorphToOptionSelect;
 use Capell\Admin\Filament\Components\Forms\PublishSchema;
 use Capell\Admin\Filament\Components\Forms\SiteSelect;
 use Capell\Admin\Filament\Concerns\HasConfigurator;
@@ -47,6 +47,7 @@ use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\Checkbox;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\ToggleButtons;
@@ -66,6 +67,7 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Database\Eloquent\Builder as BuilderContract;
 use Illuminate\Contracts\Support\Arrayable;
@@ -100,7 +102,8 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
     public function make(Schema $configurator): array
     {
         return match ($configurator->getOperation()) {
-            'createOption', 'replicate' => $this->getCreateOptionFormSchema($configurator),
+            'createOption' => $this->getNewMenuFormSchema($configurator),
+            'replicate' => $this->getCreateOptionFormSchema($configurator),
             'editOption' => $this->getEditOptionFormSchema($configurator),
             default => $this->getFormSchema($configurator),
         };
@@ -199,8 +202,8 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
                                 ]),
                         ]),
                 ]),
-            Section::make(__('capell-navigation::generic.impact_preview'))
-                ->description(__('capell-navigation::generic.impact_preview_description'))
+            Section::make()
+                ->compact()
                 ->columnSpanFull()
                 ->hiddenOn(['create', 'createOption', 'replicate'])
                 ->schema([
@@ -320,13 +323,14 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
     protected function getSettingsFormSchema(Schema $configurator): array
     {
         $isCreating = $this->isCreateOperation($configurator);
+        $purpose = $isCreating ? $this->startingPurpose($configurator) : null;
 
         return [
-            ...$this->getPurposeField($configurator, $isCreating),
+            ...$this->getPurposeField($purpose, $configurator),
 
             NameInput::make('name')
                 ->required()
-                ->default($isCreating ? NavigationPurpose::Main->defaultName() : null)
+                ->default($purpose?->defaultName())
                 ->afterStateUpdatedJs(function (string $operation): string {
                     if (! in_array($operation, ['create', 'createOption', 'replicate'], true)) {
                         return '';
@@ -344,7 +348,7 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
                     JS;
                 }),
 
-            $this->getKeyField($configurator, $isCreating),
+            $this->getKeyField($configurator, $purpose),
 
             SiteSelect::make('site_id')
                 ->default(fn (LivewireComponent $livewire): ?int => $this->creationSiteId($livewire))
@@ -400,27 +404,19 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
      *
      * @return array<int, ToggleButtons>
      */
-    protected function getPurposeField(Schema $configurator, bool $isCreating): array
+    protected function getPurposeField(?NavigationPurpose $purpose, Schema $configurator): array
     {
-        if (! $isCreating) {
+        if (! $purpose instanceof NavigationPurpose) {
             return [];
         }
-
-        $record = $configurator->getRecord();
-        $rawState = $configurator->getRawState();
-        $state = $rawState instanceof Arrayable ? $rawState->toArray() : $rawState;
-        $sourceKey = $record instanceof Navigation
-            ? $record->key
-            : (is_array($state) && is_string($state['key'] ?? null) ? $state['key'] : null);
-        $purpose = $configurator->getOperation() === 'replicate'
-            ? NavigationPurpose::fromKey($sourceKey)
-            : NavigationPurpose::Main;
 
         return [
             ToggleButtons::make('purpose')
                 ->label(__('capell-navigation::generic.purpose'))
                 ->helperText(__('capell-navigation::generic.purpose_info'))
                 ->options(NavigationPurpose::class)
+                ->inline()
+                ->columnSpanFull()
                 ->default($purpose->value)
                 ->dehydrated(false)
                 ->disabled($configurator->getOperation() === 'replicate')
@@ -464,15 +460,18 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
      * reappears the moment the derived key would collide, so the editor sees
      * the conflict rather than an error attached to an invisible field.
      */
-    protected function getKeyField(Schema $configurator, bool $isCreating): Select
+    protected function getKeyField(Schema $configurator, ?NavigationPurpose $purpose): Select
     {
+        $isCreating = $purpose instanceof NavigationPurpose;
+
         return Select::make('key')
             ->required()
-            ->default($isCreating ? NavigationHandle::Main->value : null)
+            ->default($purpose?->handle()?->value)
             ->hidden(fn (Get $get): bool => $isCreating && $this->keyIsDerived($get))
             ->dehydratedWhenHidden()
             ->options(fn (Get $get, ?Model $record): array => $this->navigationKeyOptions($record, $get('key')))
             ->searchable()
+            ->getSearchResultsUsing(fn (string $search, Get $get, ?Model $record): array => $this->navigationKeySearchResults($search, $record, $get('key')))
             ->allowHtml(false)
             ->unique(
                 column: 'key',
@@ -499,6 +498,8 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
         return AdjacencyList::make('items')
             ->label(__('capell-admin::form.navigation_items'))
             ->hiddenLabel()
+            // The rows are drawn by the list's own package. A long link has no space to break at.
+            ->extraFieldWrapperAttributes(['style' => 'overflow-wrap: anywhere'])
             ->labelKey('label')
             ->columnSpanFull()
             ->childrenKey('children')
@@ -507,46 +508,102 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
             ->itemLabel($this->getItemRowLabel(...))
             ->itemUrl($this->getItemUrl(...))
             ->addAction(
-                fn (Action $action): Action => $action
-                    ->label(__('capell-admin::button.add_navigation_item'))
+                fn (Action $action): Action => $this->itemModal($action)
+                    ->label(__('capell-navigation::generic.item_add'))
+                    ->modalHeading(__('capell-navigation::generic.item_add'))
+                    ->modalSubmitActionLabel(__('capell-navigation::generic.item_add_submit'))
                     ->icon('heroicon-o-plus')
                     ->color('primary'),
             )
+            ->addChildAction(
+                fn (Action $action): Action => $this->itemModal($action)
+                    ->modalSubmitActionLabel(__('capell-navigation::generic.item_add_submit')),
+            )
+            ->editAction(
+                fn (Action $action): Action => $this->itemModal($action)
+                    ->mutateDataUsing(function (array $data, AdjacencyList $component, array $arguments): array {
+                        $statePath = $arguments['statePath'] ?? null;
+                        $saved = is_string($statePath)
+                            ? data_get($component->getState(), $component->getRelativeStatePath($statePath))
+                            : null;
+
+                        return is_array($saved) ? $this->withUnseenItemSettings($data, $saved) : $data;
+                    }),
+            )
             // Read here, at the menu form's level: inside the item modal the menu's site is out of reach.
-            ->schema(fn (Get $get): array => [
-                Grid::make()
-                    ->schema([
-                        ToggleButtons::make('type')
-                            ->label(__('capell-admin::form.type'))
-                            ->required()
-                            ->live()
-                            ->inline()
-                            ->options(NavigationItemType::class)
-                            ->default(NavigationItemType::Page->value)
-                            ->afterStateUpdated(
-                                function (ToggleButtons $component) use ($navigationFieldsKey): ?Schema {
-                                    $typeFields = $component->getRootContainer()->getComponent($navigationFieldsKey);
+            ->schema(fn (Get $get): array => $this->getItemFormSchema(
+                $navigationFieldsKey,
+                $this->stateId($get('site_id')),
+                $this->stateId($get('language_id')),
+            ));
+    }
 
-                                    if (! $typeFields instanceof Grid) {
-                                        return null;
-                                    }
+    /**
+     * One menu item: the page (or address) and its name. Everything else waits behind one closed
+     * "More options", which opens by itself when something in it has been set.
+     *
+     * @return array<int, Component>
+     */
+    protected function getItemFormSchema(string $navigationFieldsKey, ?int $menuSiteId, ?int $menuLanguageId): array
+    {
+        $pages = new PageItemTypes($menuSiteId, $menuLanguageId);
 
-                                    $schema = $typeFields->getChildSchema();
-                                    $schema?->fill();
+        return [
+            Grid::make(1)
+                ->key($navigationFieldsKey)
+                ->schema([
+                    Grid::make(1)
+                        ->statePath('data')
+                        ->schema([
+                            $this->getItemSiteField($menuSiteId),
+                            $this->getItemPageField($pages),
+                            $this->getItemAddressField(),
+                        ]),
+                ]),
+            $this->getLabelField($pages),
+            Section::make(__('capell-navigation::generic.item_more_options'))
+                ->key('itemMoreOptions')
+                ->compact()
+                ->collapsible()
+                ->collapsed(fn (Get $get): bool => ! $this->itemHasOptionsSet($get('is_visible'), $get('data')))
+                ->schema([
+                    ToggleButtons::make('type')
+                        ->label(__('capell-admin::form.type'))
+                        ->required()
+                        ->live()
+                        ->inline()
+                        ->options(NavigationItemType::class)
+                        ->default(NavigationItemType::Page->value),
+                    Checkbox::make('is_visible')
+                        ->label(__('capell-admin::form.visible'))
+                        ->default(true)
+                        // An item without this setting is shown, so an untouched box must not hide it.
+                        ->afterStateHydrated(function (Checkbox $component, mixed $state): void {
+                            if ($state === null) {
+                                $component->state(true);
+                            }
+                        }),
+                    Grid::make(['default' => 1, 'sm' => 2])
+                        ->statePath('data')
+                        ->schema($this->getItemOptionFields()),
+                ]),
+        ];
+    }
 
-                                    return $schema;
-                                },
-                            ),
-                        $this->getLabelField(),
-                        Checkbox::make('is_visible')
-                            ->label(__('capell-admin::form.visible'))
-                            ->default(true),
-                    ]),
-                Grid::make()
-                    ->key($navigationFieldsKey)
-                    ->whenTruthy('type')
-                    ->schema(fn (Get $itemGet): array => $this->getNavigationItemFields($itemGet('type'), $this->stateId($get('site_id')))),
-            ]);
+    /**
+     * The "New menu" box asks what the menu is for, its name, its site and its language.
+     * Its items are added on the menu's own screen, which opens next.
+     *
+     * @return array<int, Component | Action | ActionGroup | string | Htmlable>
+     */
+    protected function getNewMenuFormSchema(Schema $configurator): array
+    {
+        return [
+            Grid::make()
+                ->gridContainer()
+                ->columns(['default' => 1, '@lg' => 2])
+                ->schema($this->getSettingsFormSchema($configurator)),
+        ];
     }
 
     /**
@@ -578,138 +635,121 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
     }
 
     /**
-     * @return array<int, Component | Action | ActionGroup | string | Htmlable>
+     * The menu's own site always wins: an item copied with its menu still carries the old site.
      */
-    protected function getNavigationItemFields(NavigationItemType $type, ?int $menuSiteId = null): array
+    protected function getItemSiteField(?int $menuSiteId): Hidden
     {
-        return match ($type) {
-            NavigationItemType::Page => $this->getPageNavigationItemFields($menuSiteId),
-            NavigationItemType::Link => $this->getLinkNavigationItemFields(),
-            NavigationItemType::ExternalLink => $this->getLinkNavigationItemFields(),
-            NavigationItemType::Heading => $this->getHeadingNavigationItemFields(),
-        };
+        return Hidden::make('site_id')
+            ->default($menuSiteId)
+            ->dehydrated(fn (Get $get): bool => $this->itemType($get('../type')) === NavigationItemType::Page && filled($get('site_id')))
+            ->dehydrateStateUsing(fn (mixed $state): ?int => $this->stateId($state))
+            ->afterStateHydrated(function (Hidden $component) use ($menuSiteId): void {
+                if ($menuSiteId !== null) {
+                    $component->state($menuSiteId);
+                }
+            });
+    }
+
+    protected function getItemPageField(PageItemTypes $pages): Select
+    {
+        return Select::make('pageable_id')
+            ->label(fn (Get $get): string => PageItemTypes::kinds()[$this->itemKind($get('pageable_type'))] ?? __('capell-admin::form.page'))
+            ->visible(fn (Get $get): bool => $this->itemType($get('../type')) === NavigationItemType::Page)
+            ->required()
+            ->native(false)
+            ->searchable()
+            ->allowHtml(false)
+            ->live()
+            ->options(fn (Select $component, Get $get): array => $pages->options($this->itemKind($get('pageable_type')), $component->getOptionsLimit()))
+            ->getSearchResultsUsing(fn (Select $component, Get $get, string $search): array => $pages->options(
+                $this->itemKind($get('pageable_type')),
+                $component->getOptionsLimit(),
+                $search,
+            ))
+            ->getOptionLabelUsing(fn (Get $get, mixed $value): ?string => $pages->label($this->itemKind($get('pageable_type')), $value))
+            ->afterStateUpdated(function (mixed $state, mixed $old, Get $get, Set $set) use ($pages): void {
+                $kind = $this->itemKind($get('pageable_type'));
+                $label = $get('../label');
+
+                // A name that only repeats the page before is not one somebody typed.
+                if (is_string($label) && $pages->namesPage($label, $kind, $old)) {
+                    $set('../label', null);
+                }
+
+                $set('site_id', $this->stateId($pages->find($kind, $state)?->getAttribute('site_id')) ?? $get('site_id'));
+            })
+            ->hintAction(
+                Action::make('typeAddress')
+                    ->label(__('capell-navigation::generic.item_type_address'))
+                    ->action(fn (Set $set): mixed => $set('../type', NavigationItemType::Link->value)),
+            );
+    }
+
+    protected function getItemAddressField(): TextInput
+    {
+        return TextInput::make('url')
+            ->label(__('capell-navigation::generic.item_address'))
+            ->validationAttribute(__('capell-navigation::generic.item_address'))
+            ->placeholder('/contact')
+            ->visible(fn (Get $get): bool => in_array(
+                $this->itemType($get('../type')),
+                [NavigationItemType::Link, NavigationItemType::ExternalLink],
+                true,
+            ))
+            ->required()
+            ->rules([
+                fn (): Closure => function (string $attribute, mixed $value, Closure $fail): void {
+                    if (! is_string($value) || ! $this->isSafeNavigationUrl($value)) {
+                        $fail(__('validation.url'));
+                    }
+                },
+            ])
+            ->hintAction(
+                Action::make('choosePage')
+                    ->label(__('capell-navigation::generic.item_choose_page'))
+                    ->action(fn (Set $set): mixed => $set('../type', NavigationItemType::Page->value)),
+            )
+            ->suffixAction(
+                fn (?string $state): ?Action => filled($state) && $this->isSafeNavigationUrl($state)
+                    ? Action::make('open_url')
+                        ->icon(Heroicon::ArrowTopRightOnSquare)
+                        ->url($state, true)
+                    : null,
+            );
     }
 
     /**
-     * @return array<int, Component | Action | ActionGroup | string | Htmlable>
+     * @return array<int, Component>
      */
-    protected function getPageNavigationItemFields(?int $menuSiteId = null): array
+    protected function getItemOptionFields(): array
     {
         return [
-            Grid::make()
-                ->statePath('data')
+            ToggleButtons::make('pageable_type')
+                ->label(__('capell-navigation::generic.item_page_kind'))
                 ->columnSpanFull()
-                ->schema([
-                    Group::make([
-                        SiteSelect::make('site_id')
-                            ->default($menuSiteId)
-                            // Saved with the item, or editing it would hide and drop its page.
-                            ->dehydrated(fn (mixed $state): bool => filled($state))
-                            ->dehydrateStateUsing(fn (mixed $state): ?int => $this->stateId($state))
-                            ->afterStateHydrated(function (SiteSelect $component, mixed $state) use ($menuSiteId): void {
-                                if (blank($state)) {
-                                    $component->state($menuSiteId);
-                                }
-                            })
-                            ->modifyQueryUsing(
-                                fn (Builder $query): Builder => $query->when(
-                                    $menuSiteId,
-                                    fn (Builder $query, int $siteId): Builder => $query->whereKey($siteId),
-                                ),
-                            )
-                            // Live: the Page field appears only once the server has a site.
-                            ->live()
-                            ->afterStateUpdated(function (Set $set): void {
-                                $set('pageable_id', null);
-                                $set('pageable_type', PageVariationEnum::Page->value);
-                            }),
-                        Checkbox::make('auto_children')
-                            ->label(__('capell-admin::form.auto_children'))
-                            ->helperText(__('capell-admin::generic.auto_children_info'))
-                            ->visible(fn (Get $get): bool => $get('pageable_type') === PageVariationEnum::Page->value),
-                    ]),
-                    PageMorphToOptionSelect::make()
-                        ->visible(fn (Get $get): bool => $menuSiteId !== null || filled($get('site_id')) || filled($get('pageable_id')))
-                        ->types(fn (): array => PageItemTypes::make(
-                            fn (Get $get): ?int => $menuSiteId ?? $this->stateId($get('site_id')),
-                        ))
-                        ->native(false)
-                        ->searchable()
-                        ->modifyTypeSelectUsing(
-                            fn (ToggleButtons $select): ToggleButtons => $select->default(PageVariationEnum::Page->value),
-                        )
-                        ->required(),
-                    ...$this->getExtraItemFields(),
-                ]),
-        ];
-    }
-
-    /**
-     * @return array<int, Component | Action | ActionGroup | string | Htmlable>
-     */
-    protected function getLinkNavigationItemFields(): array
-    {
-        return [
-            Grid::make()
-                ->statePath('data')
+                ->inline()
+                ->live()
+                ->options(PageItemTypes::kinds(...))
+                ->default(PageVariationEnum::Page->value)
+                ->afterStateHydrated(function (ToggleButtons $component, mixed $state): void {
+                    $component->state($this->itemKind($state));
+                })
+                ->visible(fn (Get $get): bool => $this->itemType($get('../type')) === NavigationItemType::Page && count(PageItemTypes::kinds()) > 1)
+                ->dehydrated(fn (Get $get): bool => $this->itemType($get('../type')) === NavigationItemType::Page)
+                ->dehydratedWhenHidden()
+                ->afterStateUpdated(fn (Set $set): mixed => $set('pageable_id', null)),
+            Checkbox::make('auto_children')
+                ->label(__('capell-admin::form.auto_children'))
+                ->helperText(__('capell-admin::generic.auto_children_info'))
                 ->columnSpanFull()
-                ->schema([
-                    TextInput::make('url')
-                        ->label(__('capell-admin::form.url'))
-                        ->validationAttribute(strtoupper(__('capell-admin::form.url')))
-                        ->required()
-                        ->rules([
-                            fn (): Closure => function (string $attribute, mixed $value, Closure $fail): void {
-                                if (! is_string($value) || ! $this->isSafeNavigationUrl($value)) {
-                                    $fail(__('validation.url'));
-                                }
-                            },
-                        ])
-                        ->columnSpanFull()
-                        ->suffixAction(
-                            fn (?string $state): ?Action => $state !== null
-                                ? Action::make('open_url')
-                                    ->icon(Heroicon::ArrowTopRightOnSquare)
-                                    ->url($state, true)
-                                    ->openUrlInNewTab()
-                                : null,
-                        ),
-                    ...$this->getExtraItemFields(),
-                ]),
-        ];
-    }
-
-    /**
-     * @return array<int, Component | Action | ActionGroup | string | Htmlable>
-     */
-    protected function getHeadingNavigationItemFields(): array
-    {
-        return [
-            Grid::make()
-                ->statePath('data')
-                ->columnSpanFull()
-                ->schema([
-                    Group::make()
-                        ->dense()
-                        ->schema([
-                            IconPicker::make('icon')
-                                ->label(__('capell-admin::form.icon'))
-                                ->nullable(),
-                        ]),
-                ]),
-        ];
-    }
-
-    /**
-     * @return array<int, Component | Action | ActionGroup | string | Htmlable>
-     */
-    protected function getExtraItemFields(): array
-    {
-        return [
+                ->visible(fn (Get $get): bool => $this->itemType($get('../type')) === NavigationItemType::Page
+                    && $this->itemKind($get('pageable_type')) === PageVariationEnum::Page->value),
             Select::make('target')
+                ->visible(fn (Get $get): bool => $this->itemType($get('../type')) !== NavigationItemType::Heading)
                 ->label(__('capell-admin::form.url_target'))
                 ->options(NavigationItemTarget::class),
             Select::make('active_mode')
+                ->visible(fn (Get $get): bool => $this->itemType($get('../type')) !== NavigationItemType::Heading)
                 ->label(__('capell-navigation::generic.active_mode'))
                 ->options(NavigationItemActiveMode::class)
                 ->default(NavigationItemActiveMode::Exact->value),
@@ -717,14 +757,27 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
                 ->label(__('capell-navigation::generic.visibility'))
                 ->options(NavigationItemVisibility::class)
                 ->default(NavigationItemVisibility::Everyone->value)
+                // The choice takes the link out of the menu; the page itself is not locked by it.
+                ->helperText(function (Get $get): ?string {
+                    $info = __('capell-navigation::generic.visibility_info');
+                    $visibility = $get('visibility');
+
+                    return is_string($info) && filled($visibility) && ! $this->isSetting($visibility, NavigationItemVisibility::Everyone)
+                        ? $info
+                        : null;
+                })
                 ->live(),
+            // Without a name the item is shown to nobody, so the box asks for it.
             TextInput::make('ability')
                 ->label(__('capell-navigation::generic.visibility_ability_name'))
-                ->visible(fn (Get $get): bool => $get('visibility') === NavigationItemVisibility::Ability->value),
+                ->required()
+                ->visible(fn (Get $get): bool => $this->isSetting($get('visibility'), NavigationItemVisibility::Ability)),
             TextInput::make('role')
                 ->label(__('capell-navigation::generic.visibility_role_name'))
-                ->visible(fn (Get $get): bool => $get('visibility') === NavigationItemVisibility::Role->value),
+                ->required()
+                ->visible(fn (Get $get): bool => $this->isSetting($get('visibility'), NavigationItemVisibility::Role)),
             TextInput::make('rel')
+                ->visible(fn (Get $get): bool => $this->itemType($get('../type')) !== NavigationItemType::Heading)
                 ->label(__('capell-navigation::generic.rel_attribute'))
                 ->helperText(__('capell-navigation::generic.rel_attribute_info'))
                 ->placeholder('noopener noreferrer'),
@@ -741,16 +794,16 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
                 ->minValue(1)
                 ->maxValue(4)
                 ->default(3)
-                ->visible(fn (Get $get): bool => $get('dropdown_layout') === NavigationDropdownLayout::Mega->value),
+                ->visible(fn (Get $get): bool => $this->isSetting($get('dropdown_layout'), NavigationDropdownLayout::Mega)),
             TextInput::make('mega_panel_heading')
                 ->label(__('capell-navigation::generic.mega_panel_heading'))
-                ->visible(fn (Get $get): bool => $get('dropdown_layout') === NavigationDropdownLayout::Mega->value),
+                ->visible(fn (Get $get): bool => $this->isSetting($get('dropdown_layout'), NavigationDropdownLayout::Mega)),
             TextInput::make('mega_panel_description')
                 ->label(__('capell-navigation::generic.mega_panel_description'))
-                ->visible(fn (Get $get): bool => $get('dropdown_layout') === NavigationDropdownLayout::Mega->value),
+                ->visible(fn (Get $get): bool => $this->isSetting($get('dropdown_layout'), NavigationDropdownLayout::Mega)),
             TextInput::make('mega_panel_url')
                 ->label(__('capell-navigation::generic.mega_panel_url'))
-                ->visible(fn (Get $get): bool => $get('dropdown_layout') === NavigationDropdownLayout::Mega->value)
+                ->visible(fn (Get $get): bool => $this->isSetting($get('dropdown_layout'), NavigationDropdownLayout::Mega))
                 ->rules([
                     fn (): Closure => function (string $attribute, mixed $value, Closure $fail): void {
                         if ($value !== null && $value !== '' && (! is_string($value) || ! $this->isSafeNavigationUrl($value))) {
@@ -763,14 +816,12 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
                 ->schema([
                     IconPicker::make('icon')
                         ->label(__('capell-admin::form.icon'))
-                        ->nullable(),
+                        ->nullable()
+                        ->live(),
                     Checkbox::make('hide_label')
                         ->label(__('capell-admin::form.hide_label'))
                         ->hint(__('capell-admin::generic.hide_label_info'))
-                        ->whenTruthy('icon')
-                        ->visibleJs(<<<'JS'
-                            return $get('icon') !== null;
-                        JS),
+                        ->whenTruthy('icon'),
                 ]),
         ];
     }
@@ -939,6 +990,24 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
     }
 
     /**
+     * The known keys that match, then the typed words as a key of their own: a theme may ask for a menu by any key.
+     *
+     * @return array<string, string>
+     */
+    private function navigationKeySearchResults(string $search, ?Model $record, mixed $currentKey): array
+    {
+        $results = array_filter(
+            $this->navigationKeyOptions($record, $currentKey),
+            static fn (string $label, string $key): bool => Str::contains($label . ' ' . $key, trim($search), ignoreCase: true),
+            ARRAY_FILTER_USE_BOTH,
+        );
+
+        $this->addNavigationKeyOption($results, Str::slug($search));
+
+        return $results;
+    }
+
+    /**
      * @param  array<string, string>  $options
      */
     private function addNavigationKeyOption(array &$options, ?string $key): void
@@ -1079,6 +1148,39 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
             ->exists();
     }
 
+    /**
+     * What a new menu is most likely for: the first built-in menu the site does not have yet,
+     * or a custom one when it has them all. A copy keeps the purpose of the menu it is made from.
+     */
+    private function startingPurpose(Schema $configurator): NavigationPurpose
+    {
+        if ($configurator->getOperation() === 'replicate') {
+            $record = $configurator->getRecord();
+            $rawState = $configurator->getRawState();
+            $state = $rawState instanceof Arrayable ? $rawState->toArray() : $rawState;
+
+            return NavigationPurpose::fromKey($record instanceof Navigation
+                ? $record->key
+                : (is_array($state) && is_string($state['key'] ?? null) ? $state['key'] : null));
+        }
+
+        $siteId = $this->creationSiteId($configurator->getLivewire());
+        $languageId = $this->defaultLanguageId($siteId);
+        $taken = Navigation::query()
+            ->where('site_id', $siteId)
+            ->where('language_id', $languageId)
+            ->pluck('key')
+            ->all();
+
+        foreach (NavigationPurpose::cases() as $purpose) {
+            if (! in_array($purpose->handle()?->value, $taken, true)) {
+                return $purpose;
+            }
+        }
+
+        return NavigationPurpose::Custom;
+    }
+
     private function creationSiteId(LivewireComponent $livewire): ?int
     {
         $siteId = null;
@@ -1137,7 +1239,7 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
      */
     private function advancedRequiresAttention(Get $get, Schema $configurator): bool
     {
-        if ($this->isCreateOperation($configurator)
+        if (in_array($configurator->getOperation(), ['create', 'replicate'], true)
             && $this->purposeFromState($get('purpose')) === NavigationPurpose::Custom) {
             return true;
         }
@@ -1197,23 +1299,87 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
         return SafeUrl::isSafe($url);
     }
 
-    private function getLabelField(): TextInput
+    private function getLabelField(PageItemTypes $pages): TextInput
     {
         return TextInput::make('label')
-            ->label(__('capell-admin::form.label'))
-            ->requiredIf('type', NavigationItemType::Link->value)
-            ->requiredIf('type', NavigationItemType::ExternalLink->value)
-            ->requiredIf('type', NavigationItemType::Heading->value)
-            ->helperText(
-                function (Get $get): ?string {
-                    if (! in_array($get('type'), [NavigationItemType::Link->value, NavigationItemType::ExternalLink->value], true)) {
-                        return null;
-                    }
+            ->label(__('capell-navigation::generic.item_name'))
+            ->required(fn (Get $get): bool => $this->itemType($get('type')) !== NavigationItemType::Page)
+            ->placeholder(fn (Get $get): ?string => $this->itemType($get('type')) === NavigationItemType::Page
+                ? $pages->menuName($this->itemKind($get('data.pageable_type')), $get('data.pageable_id'))
+                : null)
+            ->helperText(function (Get $get): ?string {
+                $info = __('capell-navigation::generic.item_name_info');
 
-                    $text = __('capell-admin::generic.navigation_page_label_info');
+                return is_string($info) && $this->itemType($get('type')) === NavigationItemType::Page ? $info : null;
+            });
+    }
 
-                    return is_string($text) ? $text : null;
-                },
-            );
+    private function itemModal(Action $action): Action
+    {
+        return $action->modalWidth(Width::ExtraLarge);
+    }
+
+    private function itemType(mixed $type): NavigationItemType
+    {
+        if ($type instanceof NavigationItemType) {
+            return $type;
+        }
+
+        return (is_string($type) ? NavigationItemType::tryFrom($type) : null) ?? NavigationItemType::Page;
+    }
+
+    /** A choice arrives as its case or as the stored text. */
+    private function isSetting(mixed $value, BackedEnum $case): bool
+    {
+        return $value === $case || $value === $case->value;
+    }
+
+    private function itemKind(mixed $kind): string
+    {
+        return is_string($kind) && $kind !== '' ? $kind : PageVariationEnum::Page->value;
+    }
+
+    /**
+     * True when an item differs from a new one in anything "More options" holds. The type is left
+     * out: the open part already shows whether the item is a page, an address or a heading.
+     */
+    private function itemHasOptionsSet(mixed $isVisible, mixed $data): bool
+    {
+        $data = is_array($data) ? $data : [];
+        $usual = [
+            'pageable_type' => PageVariationEnum::Page->value,
+            'target' => NavigationItemTarget::Self->value,
+            'active_mode' => NavigationItemActiveMode::Exact->value,
+            'visibility' => NavigationItemVisibility::Everyone->value,
+            'dropdown_layout' => NavigationDropdownLayout::Dropdown->value,
+            'auto_children' => false,
+            'rel' => null,
+            'icon' => null,
+        ];
+
+        return $isVisible === false || array_any($usual, function (mixed $usualValue, string $key) use ($data): bool {
+            $value = $data[$key] ?? null;
+            $value = $value instanceof BackedEnum ? $value->value : $value;
+
+            return filled($value) && $value !== $usualValue;
+        });
+    }
+
+    /**
+     * Keep what the item had and the form did not show, such as a class set by a site import or the
+     * audience of a heading. What belongs to another type of item goes when the type changes.
+     *
+     * @param  array<array-key, mixed>  $item
+     * @param  array<array-key, mixed>  $saved
+     * @return array<array-key, mixed>
+     */
+    private function withUnseenItemSettings(array $item, array $saved): array
+    {
+        $data = is_array($item['data'] ?? null) ? $item['data'] : [];
+        $unseen = is_array($saved['data'] ?? null) ? $saved['data'] : [];
+
+        unset($unseen['url'], $unseen['pageable_id'], $unseen['pageable_type'], $unseen['site_id'], $unseen['auto_children'], $unseen['hide_label']);
+
+        return [...$item, 'data' => [...$unseen, ...$data]];
     }
 }

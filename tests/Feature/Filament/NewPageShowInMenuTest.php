@@ -10,6 +10,7 @@ use Capell\Core\Models\Site;
 use Capell\Navigation\Actions\AddPageToNavigationAction;
 use Capell\Navigation\Filament\Extenders\NavigationNewPageFormExtender;
 use Capell\Navigation\Models\Navigation;
+use Capell\Navigation\Support\NavigationPlaces;
 use Capell\Tests\Fixtures\Models\User;
 use Capell\Tests\Support\Concerns\CreatesAdminUser;
 use Filament\Forms\Components\Select;
@@ -115,4 +116,34 @@ it('offers only menus the person may update and refuses another one', function (
         ->and(fn () => AddPageToNavigationAction::run(Page::factory()->site($site)->create(), $locked, actor: User::factory()->create()))
         ->toThrow(AuthorizationException::class)
         ->and(newPageMenuItems($locked))->toBe([]);
+});
+
+it('puts the new page at the chosen place, and asks where only for a menu that holds something', function (): void {
+    Blueprint::factory()->page()->default()->createOne();
+    $site = Site::factory()->withTranslations()->createOne(['default' => true]);
+    Layout::factory()->default()->createOne();
+    $link = static fn (string $label, array $children = []): array => ['label' => $label, 'type' => 'link', 'data' => ['url' => '/' . $label], 'children' => $children];
+    $menu = Navigation::factory()->site($site)->create(['name' => 'Main menu', 'language_id' => null, 'items' => ['services' => $link('Services', ['prices' => $link('Prices'), 'team' => $link('Team')])]]);
+    $empty = Navigation::factory()->site($site)->create(['name' => 'Footer', 'language_id' => null, 'items' => []]);
+
+    Livewire::test(ListPages::class)
+        ->mountAction('create')
+        ->assertFormFieldHidden(NavigationNewPageFormExtender::PLACE_FIELD)
+        ->fillForm([NavigationNewPageFormExtender::FIELD => $empty->getKey()])
+        ->assertFormFieldHidden(NavigationNewPageFormExtender::PLACE_FIELD)
+        ->fillForm(['name' => 'Opening times', NavigationNewPageFormExtender::FIELD => $menu->getKey()])
+        ->assertFormFieldVisible(NavigationNewPageFormExtender::PLACE_FIELD)
+        ->assertSchemaStateSet([NavigationNewPageFormExtender::PLACE_FIELD => NavigationPlaces::END])
+        ->fillForm([NavigationNewPageFormExtender::PLACE_FIELD => 'after:services/prices'])
+        ->assertMountedActionModalSee('Main menu › Services › this page, after Prices')
+        ->callMountedAction()
+        ->assertHasNoFormErrors();
+
+    $page = Page::query()->where('name', 'Opening times')->sole();
+
+    $items = newPageMenuItems($menu);
+
+    expect($items)->toHaveCount(1)
+        ->and(data_get($items, '0.children.*.type'))->toBe(['link', 'page', 'link'])
+        ->and(data_get($items, '0.children.*.data.pageable_id'))->toContainEqual($page->getKey());
 });

@@ -19,6 +19,11 @@ return [
         'preview' => ':type: :target',
         'page_missing' => ':type: nicht gefunden',
     ],
+    'changed_meanwhile' => [
+        'title' => 'Dieses Menü wurde geändert, nachdem Sie es geöffnet haben',
+        'body' => 'Es wurde nichts gespeichert, und Ihre Änderungen sind noch da. Laden Sie neu, um das neuere Menü zu sehen, oder speichern Sie erneut, um es durch Ihres zu ersetzen.',
+        'reload' => 'Neu laden',
+    ],
     'delete_bulk_modal' => [
         'heading' => 'Diese Menüs löschen?',
         'description' => 'Für jeden ausgewählten Datensatz: Dadurch werden das Menü und seine Einträge auf der Website ausgeblendet. Ein Theme-Header, -Footer oder -Layout, der dieses Menü anzeigt, verliert diese Navigation, bis das Menü wiederhergestellt oder ersetzt wird. Verknüpfte Seiten bleiben unverändert. Das Menü kann über den Filter für gelöschte Datensätze wiederhergestellt werden.',

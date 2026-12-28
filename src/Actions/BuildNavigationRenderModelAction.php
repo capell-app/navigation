@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Capell\Navigation\Actions;
 
+use Capell\Frontend\Support\Loader\ListedPages;
 use Capell\Navigation\Data\NavigationItemData;
 use Capell\Navigation\Data\NavigationItemRenderData;
 use Capell\Navigation\Data\NavigationRenderContextData;
@@ -16,6 +17,7 @@ use Capell\Navigation\Support\SafeIcon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Lorisleiva\Actions\Concerns\AsFake;
 use Lorisleiva\Actions\Concerns\AsObject;
 
@@ -42,14 +44,19 @@ class BuildNavigationRenderModelAction
     /**
      * Stores without tags (file, database) cannot flush a group of keys, so every shared key carries a version that
      * a flush moves on; the superseded entries are never read again and expire with their own lifetime.
+     *
+     * A save flushes once it is committed: before that a visit would fill the new version with the old menu, and the
+     * database cache would keep the version locked for everyone else who is saving.
      */
     public static function flushSharedRenderModelCache(): void
     {
-        if (Cache::supportsTags()) {
-            Cache::tags(['navigation'])->flush();
-        }
+        DB::afterCommit(static function (): void {
+            if (Cache::supportsTags()) {
+                Cache::tags(['navigation'])->flush();
+            }
 
-        Cache::forever(NavigationCacheEnum::RenderModelsVersion->value, bin2hex(random_bytes(8)));
+            Cache::forever(NavigationCacheEnum::RenderModelsVersion->value, bin2hex(random_bytes(8)));
+        });
     }
 
     public function handle(NavigationRenderContextData $context): NavigationRenderData
@@ -295,9 +302,18 @@ class BuildNavigationRenderModelAction
             return null;
         }
 
+        // A menu holds lists of pages, so it is stored as they are: with what they depend on in its key, and not at
+        // all where a list is made for the visitor who is asking.
+        $listed = class_exists(ListedPages::class) ? resolve(ListedPages::class)->cacheVariant($context->site->id) : '';
+
+        if ($listed === null) {
+            return null;
+        }
+
         return NavigationCacheEnum::renderModelKey(implode('|', [
             self::sharedRenderModelCacheVersion(),
             $this->cacheKey($context),
+            $listed,
             (string) $context->page->updated_at?->getTimestamp(),
             (string) $context->site->updated_at?->getTimestamp(),
             (string) $context->language->updated_at?->getTimestamp(),

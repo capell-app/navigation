@@ -7,11 +7,12 @@ use Capell\Admin\Filament\Resources\Pages\Pages\EditPage;
 use Capell\Core\Models\Page;
 use Capell\Core\Models\Site;
 use Capell\Navigation\Enums\NavigationItemType;
+use Capell\Navigation\Filament\Components\Page\PageMenusSummary;
 use Capell\Navigation\Filament\Extenders\NavigationPageSchemaExtender;
 use Capell\Navigation\Filament\Resources\Navigations\NavigationResource;
 use Capell\Navigation\Models\Navigation;
+use Capell\Tests\Fixtures\Models\User;
 use Capell\Tests\Support\Concerns\CreatesAdminUser;
-use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Schema;
 use Illuminate\Routing\RouteCollection;
@@ -20,6 +21,10 @@ use Illuminate\Support\Facades\URL;
 use Livewire\Livewire;
 
 use function Pest\Laravel\get;
+
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 uses(CreatesAdminUser::class)
     ->group('navigation');
@@ -36,7 +41,7 @@ function pageMenusNavigation(Site $site, Page $page, string $name): Navigation
         ->create(['name' => $name]);
 }
 
-test('the page editor sidebar names the menus that link to the page, with a button to add it to a menu', function (): void {
+test('the Menus tab names the menus that link to the page and its place in them, with a button to add it to a menu', function (): void {
     test()->actingAsAdmin();
     $site = Site::factory()->withTranslations()->create();
     $page = Page::factory()->site($site)->create();
@@ -47,19 +52,25 @@ test('the page editor sidebar names the menus that link to the page, with a butt
 
     get(PageResource::getUrl('edit', ['record' => $page]))
         ->assertOk()
-        ->assertSeeInOrder([__('capell-navigation::generic.in_menus'), 'Footer menu', 'Main menu', __('capell-navigation::generic.add_to_menu')])
+        ->assertSeeInOrder([
+            __('capell-admin::tab.seo_settings'),
+            __('capell-navigation::generic.menus'),
+            __('capell-navigation::generic.in_menu_top_level', ['menu' => 'Footer menu']),
+            __('capell-navigation::generic.in_menu_top_level', ['menu' => 'Main menu']),
+            __('capell-navigation::generic.add_to_menu'),
+        ])
         ->assertSee(NavigationResource::getUrl('edit', ['record' => $main]), escape: false)
         ->assertDontSee('Unrelated menu')
         ->assertDontSee(__('capell-navigation::generic.in_menus_none'));
 });
 
-test('the page editor sidebar says when no menu links to the page', function (): void {
+test('the Menus tab says when no menu links to the page', function (): void {
     test()->actingAsAdmin();
     $page = Page::factory()->create();
 
     get(PageResource::getUrl('edit', ['record' => $page]))
         ->assertOk()
-        ->assertSeeInOrder([__('capell-navigation::generic.in_menus'), __('capell-navigation::generic.in_menus_none'), __('capell-navigation::generic.add_to_menu')]);
+        ->assertSeeInOrder([__('capell-navigation::generic.menus'), __('capell-navigation::generic.in_menus_none'), __('capell-navigation::generic.add_to_menu')]);
 });
 
 test('the page editor still opens when its panel does not register the menu editor', function (): void {
@@ -82,27 +93,74 @@ test('the page editor still opens when its panel does not register the menu edit
 
     Livewire::test(EditPage::class, ['record' => $page->getRouteKey()])
         ->assertOk()
-        ->assertSeeInOrder([__('capell-navigation::generic.in_menus'), 'Main menu'])
+        ->assertSeeInOrder([__('capell-navigation::generic.menus'), 'Main menu'])
         ->assertDontSee(__('capell-navigation::generic.add_to_menu'));
 });
 
-test('navigation adds no page editor tab, only the sidebar line, and only for a saved page', function (): void {
+test('the Menus tab says under which item the page stands', function (): void {
+    test()->actingAsAdmin();
+    $site = Site::factory()->withTranslations()->create();
+    $services = Page::factory()->site($site)->create(['name' => 'Services']);
+    $page = Page::factory()->site($site)->create();
+    $item = static fn (Page $linked, array $children = []): array => [
+        'type' => NavigationItemType::Page->value,
+        'data' => ['pageable_id' => $linked->getKey(), 'pageable_type' => $linked->getMorphClass()],
+        'children' => $children,
+    ];
+    Navigation::factory()->site($site)->items([$item($services, [$item($page)])])->create(['name' => 'Main menu']);
+
+    Livewire::test(EditPage::class, ['record' => $page->getRouteKey()])
+        ->assertSeeText(__('capell-navigation::generic.in_menu_under', ['menu' => 'Main menu', 'item' => 'Services']));
+});
+
+test('the Menus tab is only for people who may see menus', function (array $extra, bool $sees): void {
+    $grants = ['ViewAny:Page', 'View:Page', 'Update:Page', ...$extra];
+    foreach ($grants as $grant) {
+        Permission::findOrCreate($grant, 'web');
+    }
+
+    $site = Site::factory()->withTranslations()->create();
+    $page = Page::factory()->site($site)->withTranslations()->create();
+    pageMenusNavigation($site, $page, 'Main menu');
+
+    $user = test()->createUser();
+    assert($user instanceof User);
+    config()->set('permission.teams', true);
+    resolve(PermissionRegistrar::class)->teams = true;
+    $role = Role::query()->firstOrCreate(['name' => 'page-menus-editor', 'guard_name' => 'web']);
+    $role->givePermissionTo($grants);
+    $user->assignRoleForSite($site, $role);
+    resolve(PermissionRegistrar::class)->setPermissionsTeamId($site);
+    test()->actingAs($user);
+
+    $editor = Livewire::test(EditPage::class, ['record' => $page->getRouteKey()])->assertOk();
+    $line = __('capell-navigation::generic.in_menu_top_level', ['menu' => 'Main menu']);
+
+    $sees ? $editor->assertSeeText($line) : $editor->assertDontSeeText($line)->assertDontSeeText(__('capell-navigation::generic.menus'));
+    // Seeing a menu is not changing it.
+    $editor->assertDontSeeText(__('capell-navigation::generic.add_to_menu'))
+        ->assertDontSeeText(__('capell-navigation::generic.move_in_menu'));
+})->with([
+    'without menu rights' => [[], false],
+    'may see menus' => [['ViewAny:Navigation', 'View:Navigation'], true],
+]);
+
+test('navigation adds a Menus tab after the others and nothing to the sidebar', function (): void {
     $extender = resolve(NavigationPageSchemaExtender::class);
     $tab = Tab::make('Existing');
     $schema = Schema::make()->model(Page::class);
 
-    $sidebar = $extender->extendSidebarComponents($schema);
+    $tabs = $extender->extendTabs($schema, [$tab]);
 
-    expect($extender->extendTabs($schema, [$tab]))->toBe([$tab])
-        ->and($sidebar)->toHaveCount(1)
-        ->and($sidebar[0])->toBeInstanceOf(Group::class);
+    expect($tabs)->toHaveCount(2)
+        ->and($tabs[0])->toBe($tab)
+        ->and($tabs[1] instanceof Tab ? $tabs[1]->getLabel() : null)->toBe(__('capell-navigation::generic.menus'))
+        ->and($extender->extendSidebarComponents($schema))->toBe([]);
+});
 
-    $schema->components($sidebar);
-    $schema->getComponents(withHidden: true);
+test('the Menus tab waits until the page is saved', function (): void {
+    test()->actingAsAdmin();
 
-    expect($sidebar[0]->isVisible())->toBeFalse();
-
-    $schema->record(Page::factory()->createOne());
-    expect($sidebar[0]->isVisible())->toBeTrue()
-        ->and($extender->extendSidebarComponents(Schema::make()->model(Site::class)))->toBe([]);
+    expect(PageMenusSummary::isVisibleFor(new Page))->toBeFalse()
+        ->and(PageMenusSummary::isVisibleFor(Page::factory()->createOne()))->toBeTrue();
 });

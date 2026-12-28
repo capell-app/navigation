@@ -73,7 +73,7 @@ final class DemoNavigationPageSyncer implements NavigationPageSyncer
 }
 ```
 
-The default adapter runs when a page is permanently deleted: it removes the page's items from every menu, including menus in the bin, and drops the page's reference rows. A page moved to the bin keeps its menu items so that restoring the page restores its links; until then the items are skipped when the menu renders.
+The default adapter runs when a page is permanently deleted: it removes the page's items from every menu, including menus in the bin, and drops the page's reference rows. Items under the page move up to its place. When the page was in the bin, visitors did not see them, so they stay hidden until somebody ticks **Visible** in the menu editor. A page moved to the bin keeps its menu items so that restoring the page restores its links; until then the items are skipped when the menu renders.
 
 Bind a replacement only when another package owns the navigation payload shape. Otherwise use the default adapter.
 

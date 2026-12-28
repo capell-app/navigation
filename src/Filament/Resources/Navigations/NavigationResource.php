@@ -13,6 +13,7 @@ use Capell\Admin\Filament\ListKit\Contracts\DeclaresListKit;
 use Capell\Admin\Filament\ListKit\ListKitChart;
 use Capell\Admin\Filament\ListKit\ListKitTile;
 use Capell\Admin\Support\SiteScope;
+use Capell\Core\Contracts\Permissions\UserAccess;
 use Capell\Navigation\Filament\Resources\Navigations\Pages\CreateNavigation;
 use Capell\Navigation\Filament\Resources\Navigations\Pages\EditNavigation;
 use Capell\Navigation\Filament\Resources\Navigations\Pages\ListNavigations;
@@ -277,7 +278,7 @@ class NavigationResource extends Resource implements DeclaresListKit
             return $query;
         }
 
-        $assignedSiteIds = $actor->getAssignedSiteIds();
+        $assignedSiteIds = resolve(UserAccess::class)->assignedSiteIds($actor);
 
         return $query->where(function (Builder $query) use ($assignedSiteIds): void {
             $query->whereNull('site_id');

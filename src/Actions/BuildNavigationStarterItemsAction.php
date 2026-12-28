@@ -95,8 +95,8 @@ final class BuildNavigationStarterItemsAction
         return $pages
             ->filter(fn (Model $page): bool => $page instanceof Pageable && Gate::allows('view', $page))
             ->sortBy([
-                $this->orderValue(...),
-                $this->nameValue(...),
+                fn (Model $first, Model $second): int => $this->orderValue($first) <=> $this->orderValue($second),
+                fn (Model $first, Model $second): int => $this->nameValue($first) <=> $this->nameValue($second),
             ])
             ->take($request->limit)
             ->values();

@@ -16,6 +16,7 @@ use Capell\Core\Models\Contracts\Publishable;
 use Capell\Core\Models\Contracts\Userstampable;
 use Capell\Core\Models\Language;
 use Capell\Core\Models\Site;
+use Capell\Navigation\Casts\NavigationItemsCast;
 use Capell\Navigation\Data\NavigationItemData;
 use Capell\Navigation\Database\Factories\NavigationFactory;
 use Capell\Navigation\Observers\NavigationObserver;
@@ -139,7 +140,7 @@ class Navigation extends Model implements Blueprintable, Publishable, Userstampa
     protected function casts(): array
     {
         return [
-            'items' => DataCollection::class . ':' . NavigationItemData::class,
+            'items' => NavigationItemsCast::class,
             'meta' => 'json',
             'visible_from' => 'datetime',
             'visible_until' => 'datetime',

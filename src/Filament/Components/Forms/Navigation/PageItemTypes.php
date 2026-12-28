@@ -4,76 +4,143 @@ declare(strict_types=1);
 
 namespace Capell\Navigation\Filament\Components\Forms\Navigation;
 
-use Capell\Admin\Filament\Components\Forms\OptionMorphToSelectType;
+use Capell\Core\Contracts\Pageable;
 use Capell\Core\Data\PageVariationData;
+use Capell\Core\Enums\PublishVisibilityStateEnum;
 use Capell\Core\Facades\CapellCore;
+use Capell\Core\Models\Contracts\Publishable;
 use Capell\Core\Support\Permissions\SiteAccess;
-use Closure;
-use Filament\Forms\Components\Select;
-use Filament\Schemas\Components\Utilities\Get;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * The page types a menu item can point to, offering each record by its plain name. Names are
- * written by editors, so the picker must never be allowed to render them as HTML.
+ * The pages a menu item can point to, each offered by its name, its address and whether it is
+ * still a draft. Names are written by editors, so the picker must never render them as HTML.
  */
-final class PageItemTypes
+final readonly class PageItemTypes
 {
+    public function __construct(
+        private ?int $siteId = null,
+        private ?int $languageId = null,
+    ) {}
+
     /**
-     * @param  Closure(Get): ?int  $siteId
-     * @return array<int, OptionMorphToSelectType>
+     * @return array<string, string>
      */
-    public static function make(Closure $siteId): array
+    public static function kinds(): array
     {
         return collect(CapellCore::getPageVariations())
-            ->map(fn (PageVariationData $page): OptionMorphToSelectType => self::type($page, $siteId))
-            ->values()
+            ->mapWithKeys(fn (PageVariationData $page): array => [
+                $page->name => (string) str($page->name)->replace(['_', '-'], ' ')->ucfirst(),
+            ])
             ->all();
     }
 
     /**
-     * @param  Closure(Get): ?int  $siteId
+     * @return array<int|string, string>
      */
-    private static function type(PageVariationData $page, Closure $siteId): OptionMorphToSelectType
+    public function options(?string $kind, int $limit, string $search = ''): array
     {
-        $title = $page->titleAttribute ?? 'name';
+        $variation = $this->variation($kind);
 
-        /** @return Builder<Model> */
-        $query = static function (Get $get) use ($page, $siteId): Builder {
-            $site = $siteId($get);
+        if (! $variation instanceof PageVariationData) {
+            return [];
+        }
 
-            return SiteAccess::current()->query($page->model)
-                ->when($site !== null, fn (Builder $query): Builder => $query->where('site_id', $site));
-        };
+        $title = $variation->titleAttribute ?? 'name';
+        $options = [];
 
-        /**
-         * @param  Builder<Model>  $builder
-         * @return array<int|string, string>
-         */
-        $names = static fn (Builder $builder, Select $component): array => $builder
+        $pages = $this->query($variation)
+            ->when($search !== '', fn (Builder $query): Builder => $query->whereLike($title, sprintf('%%%s%%', $search)))
+            ->with($this->siteId === null ? ['pageUrls', 'site'] : ['pageUrls'])
             ->orderBy($title)
-            ->limit($component->getOptionsLimit())
-            ->pluck($title, $builder->getModel()->getKeyName())
-            ->map(static fn (mixed $name): string => is_scalar($name) ? (string) $name : '')
-            ->all();
+            ->limit($limit)
+            ->get();
 
-        return OptionMorphToSelectType::make($page->name)
-            ->label((string) str($page->name)->replace(['_', '-'], ' ')->ucfirst())
-            ->getOptionsUsing(static fn (Select $component, Get $get): array => $names($query($get), $component))
-            ->getSearchResultsUsing(static fn (Select $component, Get $get, string $search): array => $names(
-                $query($get)->whereLike($title, sprintf('%%%s%%', $search)),
-                $component,
-            ))
-            ->getOptionLabelUsing(static function (Get $get, int|string|null $value) use ($query, $title): ?string {
-                if (! is_numeric($value)) {
-                    return null;
-                }
+        foreach ($pages as $page) {
+            $key = $page->getKey();
 
-                $builder = $query($get);
-                $name = $builder->where($builder->getModel()->getKeyName(), $value)->value($title);
+            if (is_int($key) || is_string($key)) {
+                $options[$key] = $this->option($page, $title);
+            }
+        }
 
-                return is_string($name) ? $name : null;
-            });
+        return $options;
+    }
+
+    public function label(?string $kind, mixed $id): ?string
+    {
+        $page = $this->find($kind, $id);
+
+        return $page instanceof Model
+            ? $this->option($page, $this->variation($kind)->titleAttribute ?? 'name')
+            : null;
+    }
+
+    /**
+     * What the menu calls the page when its item has no name of its own.
+     */
+    public function menuName(?string $kind, mixed $id): ?string
+    {
+        $page = $this->find($kind, $id);
+
+        return $page instanceof Pageable ? ($page->translation->label ?? $page->name) : null;
+    }
+
+    /**
+     * True when the item only repeats what its page is called.
+     */
+    public function namesPage(string $label, ?string $kind, mixed $id): bool
+    {
+        $page = $this->find($kind, $id);
+
+        return $page instanceof Pageable && in_array($label, [$page->translation?->label, $page->name], true);
+    }
+
+    public function find(?string $kind, mixed $id): ?Model
+    {
+        $variation = $this->variation($kind);
+
+        if (! $variation instanceof PageVariationData || ! is_numeric($id)) {
+            return null;
+        }
+
+        return $this->query($variation)->whereKey((int) $id)->first();
+    }
+
+    private function variation(?string $kind): ?PageVariationData
+    {
+        return collect(CapellCore::getPageVariations())
+            ->first(fn (PageVariationData $page): bool => $page->name === $kind);
+    }
+
+    /**
+     * @return Builder<Model>
+     */
+    private function query(PageVariationData $page): Builder
+    {
+        return SiteAccess::current()->query($page->model)
+            ->when($this->siteId !== null, fn (Builder $query): Builder => $query->where('site_id', $this->siteId));
+    }
+
+    private function option(Model $page, string $title): string
+    {
+        $name = $page->getAttribute($title);
+        $parts = [is_scalar($name) ? (string) $name : ''];
+
+        if ($page instanceof Pageable) {
+            $urls = $page->pageUrls;
+            $parts[] = ($urls->firstWhere('language_id', $this->languageId) ?? $urls->first())?->url;
+
+            if ($this->siteId === null) {
+                $parts[] = $page->site?->name;
+            }
+        }
+
+        if ($page instanceof Publishable && $page->publishVisibilityState() === PublishVisibilityStateEnum::draft) {
+            $parts[] = __('capell-navigation::generic.item_page_draft');
+        }
+
+        return implode(' · ', array_filter($parts, filled(...)));
     }
 }

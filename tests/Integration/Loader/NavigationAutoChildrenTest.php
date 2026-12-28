@@ -115,20 +115,15 @@ it('adds automatic children while the visitor is on a different page model', fun
         ->and(navigationAutoChildLabels($items, 1))->toBe(['Second child']);
 });
 
-it('lists the automatic children of every menu item in one page listing', function (): void {
+it('lists each level of the automatic children of every menu item in one page listing', function (): void {
     ['site' => $site, 'language' => $language, 'parents' => $parents] = navigationAutoChildrenFixture();
     $currentPage = Page::factory()->site($site)->withTranslations()->create();
 
-    $parentIds = array_map(static fn (Page $parent): int => $parent->id, $parents);
     $childListings = 0;
-    DB::listen(function (QueryExecuted $query) use ($parentIds, &$childListings): void {
-        $bindings = array_values(array_filter(array_map(
-            static fn (mixed $binding): ?int => is_numeric($binding) ? (int) $binding : null,
-            $query->bindings,
-        ), is_int(...)));
+    DB::listen(function (QueryExecuted $query) use (&$childListings): void {
         $listsPageIds = preg_match('/^select [`"]?pages[`"]?\.[`"]?id[`"]? from/i', $query->sql) === 1;
 
-        if ($listsPageIds && str_contains($query->sql, 'parent_id') && array_intersect($parentIds, $bindings) !== []) {
+        if ($listsPageIds && str_contains($query->sql, 'parent_id')) {
             $childListings++;
         }
     });
@@ -141,7 +136,8 @@ it('lists the automatic children of every menu item in one page listing', functi
         siteDomain: navigationAutoChildrenDomain($site),
     ))->load();
 
-    expect($childListings)->toBe(1)
+    // One for the children of both items, and one that finds nothing below them.
+    expect($childListings)->toBe(2)
         ->and(navigationAutoChildLabels($items, 0))->toEqualCanonicalizing(['First child A', 'First child B'])
         ->and(navigationAutoChildLabels($items, 1))->toBe(['Second child']);
 });

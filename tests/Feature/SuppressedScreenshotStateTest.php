@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Capell\Admin\Filament\Resources\Sites\Pages\EditSite;
 use Capell\Core\Models\Blueprint;
 use Capell\Core\Models\Language;
+use Capell\Core\Models\Layout;
 use Capell\Core\Models\Page;
 use Capell\Core\Models\PageUrl;
 use Capell\Core\Models\Site;
@@ -35,18 +36,36 @@ it('opens the seeded page navigation tab and populated site relation manager', f
     require __DIR__ . '/../../workbench/routes/screenshot-fixtures.php';
     $page = resolve(SeedNavigationScreenshotFixtureAction::class)->handle();
     resolve(SeedNavigationScreenshotFixtureAction::class)->handle();
-    expect(Navigation::query()->where('key', 'screenshot-main-menu')->count())->toBe(1);
+    expect(Navigation::query()->where('key', 'visitor-menu')->count())->toBe(1);
     $response = $this->get(navigationSuppressedCaptureUrl('page-form-navigation-tab'));
     $pageRouteKey = $page->getRouteKey();
     throw_unless(is_int($pageRouteKey) || is_string($pageRouteKey), RuntimeException::class, 'The Navigation screenshot page route key must be scalar.');
     $response->assertRedirect('/admin/pages/' . $pageRouteKey . '/edit');
     $location = $response->baseResponse->headers->get('Location');
     throw_unless(is_string($location), RuntimeException::class, 'The Navigation screenshot response did not redirect to a location.');
-    $this->get($location)->assertOk()->assertSee('Screenshot main menu');
+    $this->get($location)->assertOk()->assertSee('Visitor menu');
     $this->get(navigationSuppressedCaptureUrl('site-relation-manager-for-navigations'))->assertRedirect('/admin/sites/' . $site->getRouteKey() . '/edit');
     Livewire::test(NavigationsRelationManager::class, [
         'ownerRecord' => $site, 'pageClass' => EditSite::class,
-    ])->assertOk()->assertSee('Screenshot main menu');
+    ])->assertOk()->assertSee('Visitor menu');
+});
+
+it('gives the example menu the type of the main menu, also when it was made with another one', function (): void {
+    $site = Site::factory()->withTranslations()->create();
+    $main = Navigation::factory()->site($site)->create(['key' => 'main']);
+    $example = Navigation::factory()->site($site)->create(['key' => 'visitor-menu']);
+    expect($example->blueprint_id)->not->toBe($main->blueprint_id);
+
+    resolve(SeedNavigationScreenshotFixtureAction::class)->handle();
+
+    expect($example->refresh()->blueprint_id)->toBe($main->blueprint_id);
+});
+
+it('puts the example page in the default layout, so no layout with a made-up name is listed', function (): void {
+    Site::factory()->withTranslations()->create();
+    $default = Layout::query()->where('key', 'default')->first() ?? Layout::factory()->create(['key' => 'default']);
+
+    expect(resolve(SeedNavigationScreenshotFixtureAction::class)->handle()->layout_id)->toBe($default->getKey());
 });
 
 it('declares the screenshot seed command in both manifests', function (): void {

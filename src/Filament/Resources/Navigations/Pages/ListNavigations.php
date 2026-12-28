@@ -73,7 +73,7 @@ class ListNavigations extends ListRecords
     {
         return [
             CreateAction::make()
-                ->slideOver(),
+                ->redirectAfterCreate(),
         ];
     }
 

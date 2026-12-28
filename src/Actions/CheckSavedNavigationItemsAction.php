@@ -63,7 +63,7 @@ final class CheckSavedNavigationItemsAction
             $index++;
             $position = $parent === '' ? (string) $index : $parent . '.' . $index;
             $status = $this->status($navigation, $item, $parentOmitted);
-            $rows[] = new NavigationItemAvailabilityData($position, $status);
+            $rows[] = new NavigationItemAvailabilityData($position, $status, $this->label($navigation, $item));
             /** @var list<NavigationItemData> $childItems */
             $childItems = $item->children?->all() ?? [];
             $rows = [...$rows, ...$this->checkItems(
@@ -75,6 +75,19 @@ final class CheckSavedNavigationItemsAction
         }
 
         return $rows;
+    }
+
+    private function label(Navigation $navigation, NavigationItemData $item): ?string
+    {
+        $label = trim((string) $item->label);
+
+        if ($label !== '') {
+            return $label;
+        }
+
+        $name = $item->type === NavigationItemType::Page ? $this->targetPage($navigation, $item)?->getAttribute('name') : null;
+
+        return is_string($name) && $name !== '' ? $name : null;
     }
 
     private function status(Navigation $navigation, NavigationItemData $item, bool $parentOmitted): string
@@ -112,6 +125,35 @@ final class CheckSavedNavigationItemsAction
             return is_string($url) && SafeUrl::isSafe($url) ? 'ready' : 'invalid_url';
         }
 
+        $page = $this->targetPage($navigation, $item);
+
+        if ($page === null) {
+            return 'unavailable';
+        }
+
+        if (! $page::query()->whereKey($page->getKey())->publishedDate()->exists()) {
+            return 'not_published';
+        }
+
+        $pageId = $page->getKey();
+        $siteId = $page->getAttribute('site_id');
+
+        if (! is_int($pageId) || ! is_int($siteId)) {
+            return 'unavailable';
+        }
+
+        return ResolvePublicNavigationPagesAction::run($page::class, [$pageId], $siteId)->isNotEmpty()
+            ? 'ready'
+            : 'target_disabled';
+    }
+
+    /**
+     * The page an item links to, only when the menu's site has it and the reader may see it.
+     *
+     * @return (Model&Pageable<Model>)|null
+     */
+    private function targetPage(Navigation $navigation, NavigationItemData $item): (Model&Pageable)|null
+    {
         $type = $item->data['pageable_type'] ?? null;
         $id = $item->data['pageable_id'] ?? null;
         $modelClass = is_string($type) ? Relation::getMorphedModel($type) ?? $type : null;
@@ -119,7 +161,7 @@ final class CheckSavedNavigationItemsAction
         if (! is_string($modelClass) || ! in_array($modelClass, ResolvePublicPageableMorphTypesAction::run(), true)
             || ! is_subclass_of($modelClass, Model::class) || ! is_subclass_of($modelClass, Pageable::class)
             || ! is_numeric($id)) {
-            return 'unavailable';
+            return null;
         }
 
         /** @var class-string<Model&Pageable<Model>> $modelClass */
@@ -127,22 +169,6 @@ final class CheckSavedNavigationItemsAction
             ->when($navigation->site_id !== null, fn (Builder $query): Builder => $query->where('site_id', $navigation->site_id))
             ->find((int) $id);
 
-        if ($page === null || Gate::denies('view', $page)) {
-            return 'unavailable';
-        }
-
-        if (! $modelClass::query()->whereKey($page->getKey())->publishedDate()->exists()) {
-            return 'not_published';
-        }
-
-        $siteId = $page->getAttribute('site_id');
-
-        if (! is_int($siteId)) {
-            return 'unavailable';
-        }
-
-        return ResolvePublicNavigationPagesAction::run($modelClass, [(int) $id], $siteId)->isNotEmpty()
-            ? 'ready'
-            : 'target_disabled';
+        return $page === null || Gate::denies('view', $page) ? null : $page;
     }
 }

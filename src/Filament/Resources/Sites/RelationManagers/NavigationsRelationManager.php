@@ -46,7 +46,7 @@ class NavigationsRelationManager extends RelationManager
             ->modifyQueryUsing(
                 fn (Builder $query): Builder => $query->with(['language']),
             )
-            ->description(__('capell-admin::generic.site_navigations_description'))
+            ->description(__('capell-navigation::generic.site_menus_info'))
             ->columns([
                 NameColumn::make('name')
                     ->description(fn (Navigation $record): string => $record->key)

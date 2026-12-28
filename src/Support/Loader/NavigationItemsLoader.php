@@ -20,6 +20,7 @@ use Capell\Navigation\Enums\NavigationItemType;
 use Capell\Navigation\Enums\NavigationItemVisibility;
 use Capell\Navigation\Models\Navigation;
 use Illuminate\Contracts\Database\Eloquent\Builder as BuilderContract;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
@@ -436,31 +437,8 @@ class NavigationItemsLoader
                 continue;
             }
 
-            sort($parentIds);
-
-            $children = PageLoader::list(new PageListingRequestData(
-                language: $this->language,
-                site: $this->site,
-                ordering: PageOrderEnum::Default,
-                optionalLanguage: true,
-                withChildren: true,
-                cacheKeySuffix: 'parents-' . implode(',', $parentIds),
-                morphModel: $pageableType,
-                modifyQuery: function (BuilderContract $query) use ($parentIds): void {
-                    $query->whereIn('parent_id', $parentIds);
-                },
-            ));
-
-            foreach ($children as $child) {
-                $parentId = $child->getAttribute('parent_id');
-
-                if (! is_numeric($parentId)) {
-                    continue;
-                }
-
-                $lookupKey = $this->buildMorphLookupKey($pageableType, (int) $parentId);
-                $childrenByMorphKey[$lookupKey] ??= collect();
-                $childrenByMorphKey[$lookupKey]->push($child);
+            foreach ($this->childrenByParentId($pageableType, $parentIds) as $parentId => $children) {
+                $childrenByMorphKey[$this->buildMorphLookupKey($pageableType, $parentId)] = $children;
             }
         }
 
@@ -489,6 +467,53 @@ class NavigationItemsLoader
     protected function buildMorphLookupKey(string $pageableType, int $pageableId): string
     {
         return $pageableType . ':' . $pageableId;
+    }
+
+    /**
+     * One list for each level of the menu. Every page in it has been through the access check of a list; a page
+     * read through the relation of its parent has not, and is one more query.
+     *
+     * @param  non-empty-string  $pageableType
+     * @param  list<int>  $parentIds
+     * @return array<int, Collection<int, Model&Pageable<Model>>>
+     */
+    private function childrenByParentId(string $pageableType, array $parentIds): array
+    {
+        sort($parentIds);
+
+        $children = PageLoader::list(new PageListingRequestData(
+            language: $this->language,
+            site: $this->site,
+            ordering: PageOrderEnum::Default,
+            optionalLanguage: true,
+            cacheKeySuffix: 'parents-' . hash('xxh128', implode(',', $parentIds)),
+            morphModel: $pageableType,
+            modifyQuery: function (BuilderContract $query) use ($parentIds): void {
+                $query->whereIn('parent_id', $parentIds);
+            },
+        ));
+
+        if ($children->isEmpty()) {
+            return [];
+        }
+
+        $below = $this->childrenByParentId($pageableType, array_values(array_map(intval(...), $children->modelKeys())));
+        $childrenByParentId = [];
+
+        foreach ($children as $child) {
+            $childId = $child->getKey();
+            $parentId = $child->getAttribute('parent_id');
+
+            if (! is_numeric($childId) || ! is_numeric($parentId)) {
+                continue;
+            }
+
+            $child->setRelation('children', new EloquentCollection($below[(int) $childId] ?? []));
+            $childrenByParentId[(int) $parentId] ??= collect();
+            $childrenByParentId[(int) $parentId]->push($child);
+        }
+
+        return $childrenByParentId;
     }
 
     /**

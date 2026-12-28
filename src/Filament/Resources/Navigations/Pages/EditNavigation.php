@@ -9,16 +9,21 @@ use Capell\Admin\Filament\Actions\DeleteAction;
 use Capell\Admin\Filament\Actions\ReplicateAction;
 use Capell\Admin\Filament\Concerns\HasCreateActionOnEditPage;
 use Capell\Admin\Filament\Concerns\HasExtensibleRecordHeading;
+use Capell\Admin\Filament\Concerns\HasPrimaryHeaderAction;
 use Capell\Navigation\Filament\Resources\Navigations\NavigationResource;
 use Capell\Navigation\Models\Navigation;
+use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\ForceDeleteAction;
 use Filament\Actions\RestoreAction;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Support\Arr;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
+use Livewire\Attributes\Locked;
 use Override;
 
 /**
@@ -28,6 +33,14 @@ class EditNavigation extends EditRecord
 {
     use HasCreateActionOnEditPage;
     use HasExtensibleRecordHeading;
+    use HasPrimaryHeaderAction;
+
+    /** The menu as it was stored when this editor read it, so a change made elsewhere since then is noticed. */
+    #[Locked]
+    public ?string $readVersion = null;
+
+    /** The menu, its page references and its key are saved together, or not at all. */
+    protected ?bool $hasDatabaseTransactions = true;
 
     /** @return class-string<NavigationResource> */
     #[Override]
@@ -61,7 +74,7 @@ class EditNavigation extends EditRecord
             ActionGroup::make([
                 CreateAction::make()
                     ->groupedIcon('heroicon-o-plus-circle')
-                    ->slideOver(),
+                    ->redirectAfterCreate(),
                 ReplicateAction::make()
                     ->schema($this->replicateNavigationSchema(...))
                     ->hidden($this->record->trashed()),
@@ -74,8 +87,52 @@ class EditNavigation extends EditRecord
         return NavigationResource::form($schema->operation('replicate')->model($this->record));
     }
 
+    protected function afterFill(): void
+    {
+        $this->readVersion = $this->storedVersion();
+    }
+
+    /**
+     * Saving writes every item of the form, so it would undo a page added or moved from its own editor meanwhile.
+     * The person is told first; the form keeps their work, and saving again replaces the newer menu.
+     */
+    protected function beforeSave(): void
+    {
+        $stored = $this->storedVersion();
+
+        if ($stored === $this->readVersion) {
+            return;
+        }
+
+        $this->readVersion = $stored;
+
+        Notification::make()
+            ->warning()
+            ->persistent()
+            ->title(__('capell-navigation::navigation.changed_meanwhile.title'))
+            ->body(__('capell-navigation::navigation.changed_meanwhile.body'))
+            ->actions([
+                Action::make('reload')
+                    ->label(__('capell-navigation::navigation.changed_meanwhile.reload'))
+                    ->button()
+                    ->url(NavigationResource::getUrl('edit', ['record' => $this->getRecord()])),
+            ])
+            ->send();
+
+        $this->halt(shouldRollbackDatabaseTransaction: true);
+    }
+
     protected function afterSave(): void
     {
+        $this->readVersion = $this->storedVersion();
         $this->notifyEditRecordHeadingSaved();
+    }
+
+    /** What the form can overwrite. Locked, so nothing changes between the look and the save. */
+    private function storedVersion(): string
+    {
+        $menu = Navigation::withTrashed()->whereKey($this->record->getKey())->lockForUpdate()->firstOrFail();
+
+        return hash('xxh128', serialize(Arr::only($menu->getAttributes(), $menu->getFillable())));
     }
 }

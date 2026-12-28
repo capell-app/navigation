@@ -15,6 +15,7 @@ use Capell\Navigation\Models\Navigation;
 use Capell\Navigation\Support\Registry\NavigationHandleRegistry;
 use Capell\Tests\Support\Concerns\CreatesAdminUser;
 use Filament\Actions\Testing\TestAction;
+use Filament\Forms\Components\Select;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -219,6 +220,7 @@ it('reveals the key and reports the collision when the derived key is taken', fu
 
     livewire(CreateNavigation::class)
         ->assertSuccessful()
+        ->fillForm(['purpose' => NavigationPurpose::Main->value])
         ->assertFormFieldVisible('key')
         ->call('create')
         ->assertHasFormErrors(['key' => 'unique']);
@@ -301,4 +303,28 @@ it('prefers an explicit site link over the selected site', function (): void {
         ->test(CreateNavigation::class)
         ->assertSuccessful()
         ->assertFormSet(['site_id' => $linkedSite->getKey()]);
+});
+
+/*
+ * Bug caught: the Key box of a custom menu offered the built-in menus' keys only, so a theme's own menu could not be made here.
+ */
+it('takes a key somebody types for a custom menu', function (): void {
+    $page = livewire(CreateNavigation::class)->assertSuccessful()->fillForm(['purpose' => NavigationPurpose::Custom->value]);
+    $screen = $page->instance();
+    throw_unless($screen instanceof CreateNavigation, LogicException::class);
+    $key = $screen->getSchema('form')?->getFlatFields()['key'] ?? null;
+    throw_unless($key instanceof Select, LogicException::class);
+
+    expect($key->getSearchResults('Utility bar'))->toBe(['utility-bar' => 'utility-bar'])
+        ->and($key->getSearchResults('foot'))->toBe([
+            NavigationHandle::Footer->value => NavigationHandle::Footer->getLabel(),
+            NavigationHandle::SubFooter->value => NavigationHandle::SubFooter->getLabel(),
+            'foot' => 'foot',
+        ])
+        ->and($key->getSearchResults('footer'))->not->toContain('footer')
+        ->and($key->getSearchResults(' ?! '))->toBe([]);
+
+    $page->fillForm(['name' => 'Top links', 'key' => 'utility-bar'])->call('create')->assertHasNoFormErrors();
+
+    expect(Navigation::query()->where('key', 'utility-bar')->value('name'))->toBe('Top links');
 });
