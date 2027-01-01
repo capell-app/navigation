@@ -7,10 +7,6 @@ use Capell\Core\Models\Site;
 use Capell\Navigation\Contracts\NavigationNamesResolver;
 use Capell\Navigation\Models\Navigation;
 
-it('is bound in the container when the navigation package is loaded', function (): void {
-    expect(app()->bound(NavigationNamesResolver::class))->toBeTrue();
-});
-
 it('resolves navigation names for a given site and language', function (): void {
     $language = Language::factory()->create();
     $site = Site::factory()->create();

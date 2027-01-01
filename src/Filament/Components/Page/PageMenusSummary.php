@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Capell\Navigation\Filament\Components\Page;
 
+use Capell\Admin\Actions\Publishing\NamePagePublishersAction;
 use Capell\Core\Contracts\Pageable;
 use Capell\Core\Models\Language;
 use Capell\Core\Models\Site;
@@ -16,6 +17,7 @@ use Capell\Navigation\Actions\ResolveNavigationItemNamesAction;
 use Capell\Navigation\Filament\Resources\Navigations\NavigationResource;
 use Capell\Navigation\Models\Navigation;
 use Capell\Navigation\Support\NavigationPlaces;
+use Capell\Navigation\Support\PageMenuAccess;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
@@ -31,6 +33,7 @@ use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Spatie\LaravelData\DataCollection;
 
@@ -54,11 +57,12 @@ final class PageMenusSummary
     }
 
     /**
-     * Only for people who may see menus. A new page, or a replica before it is saved, is in no menu yet.
+     * For everybody who may see menus, or change this page on a site that has one. A new page, or a replica before it is saved, is in no menu yet.
      */
     public static function isVisibleFor(?Model $record): bool
     {
-        return $record instanceof Pageable && $record->exists && NavigationResource::canViewAny();
+        return $record instanceof Pageable && $record->exists && (NavigationResource::canViewAny()
+                || (Gate::allows('update', $record) && Navigation::query()->where('site_id', $record->site_id)->exists()));
     }
 
     /**
@@ -108,11 +112,41 @@ final class PageMenusSummary
         ];
     }
 
+    private static function canPlace(Navigation $menu, Pageable $record): bool
+    {
+        return PageMenuAccess::allows(auth()->user(), $menu, $record);
+    }
+
+    /**
+     * Whom to ask, for a person who may put the page into none of the site's menus.
+     */
+    private static function whomToAsk(Pageable $record): ?string
+    {
+        $menus = Navigation::query()->where('site_id', $record->site_id)->get();
+
+        if ($menus->isEmpty() || $menus->contains(static fn (Navigation $menu): bool => self::canPlace($menu, $record))) {
+            return null;
+        }
+
+        $people = $record instanceof Model ? NamePagePublishersAction::run($record) : null;
+
+        return $people === null
+            ? __('capell-navigation::generic.ask_for_menu_nobody')
+            : __('capell-navigation::generic.ask_for_menu', ['people' => $people]);
+    }
+
     /**
      * @return array<int, Component>
      */
     private static function components(Pageable $record): array
     {
+        $whomToAsk = self::whomToAsk($record);
+
+        // The names of the menus are for people who may see menus or put the page into them.
+        if ($whomToAsk !== null && ! NavigationResource::canViewAny()) {
+            return [Text::make($whomToAsk)->color('gray')];
+        }
+
         $lines = self::menus($record)
             ->map(static fn (Collection $copies): Actions => self::menuLine($record, $copies))
             ->all();
@@ -124,6 +158,7 @@ final class PageMenusSummary
                     ->color('gray'),
             ]),
             ...($addToMenu instanceof Action ? [Actions::make([$addToMenu])] : []),
+            ...($whomToAsk !== null ? [Text::make($whomToAsk)->color('gray')] : []),
         ];
     }
 
@@ -163,7 +198,7 @@ final class PageMenusSummary
      */
     private static function moveAction(Pageable $record, Navigation $menu): ?Action
     {
-        if (! NavigationResource::canEdit($menu) || self::itemsWithout($menu, $record) === []) {
+        if (! self::canPlace($menu, $record) || self::itemsWithout($menu, $record) === []) {
             return null;
         }
 
@@ -204,7 +239,7 @@ final class PageMenusSummary
      */
     private static function removeAction(Pageable $record, Navigation $menu): ?Action
     {
-        if (! NavigationResource::canEdit($menu)) {
+        if (! self::canPlace($menu, $record)) {
             return null;
         }
 
@@ -248,7 +283,7 @@ final class PageMenusSummary
     private static function copiesToChange(Pageable $record, Navigation $menu): Collection
     {
         return (self::menus($record)->first(static fn (Collection $copies): bool => $copies->contains($menu)) ?? new Collection)
-            ->filter(static fn (Navigation $copy): bool => NavigationResource::canEdit($copy))
+            ->filter(static fn (Navigation $copy): bool => self::canPlace($copy, $record))
             ->sortBy(static fn (Navigation $copy): bool => ! $copy->is($menu))
             ->values();
     }

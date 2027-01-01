@@ -136,7 +136,7 @@ test('the Menus tab is only for people who may see menus', function (array $extr
     $editor = Livewire::test(EditPage::class, ['record' => $page->getRouteKey()])->assertOk();
     $line = __('capell-navigation::generic.in_menu_top_level', ['menu' => 'Main menu']);
 
-    $sees ? $editor->assertSeeText($line) : $editor->assertDontSeeText($line)->assertDontSeeText(__('capell-navigation::generic.menus'));
+    $sees ? $editor->assertSeeText($line) : $editor->assertDontSeeText($line)->assertSeeText('menu or move it there');
     // Seeing a menu is not changing it.
     $editor->assertDontSeeText(__('capell-navigation::generic.add_to_menu'))
         ->assertDontSeeText(__('capell-navigation::generic.move_in_menu'));

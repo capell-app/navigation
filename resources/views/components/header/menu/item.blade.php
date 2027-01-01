@@ -46,17 +46,17 @@
         @if ($isLink && $target !== null) target="{{ $target }}" @endif
         @if ($isLink && $rel !== null) rel="{{ $rel }}" @endif
     >
+        @if ($icon !== null)
+            <x-dynamic-component
+                :component="$item->active ? $activeIcon : $icon"
+                class="nav-item-icon {{ $breakpoint->itemIconClasses() }}"
+            />
+        @endif
+
         <span
             class="{{ $breakpoint->itemLabelClasses(! empty($item->data['hide_label'])) }}"
         >
             {{ $item->label }}
         </span>
-
-        @if ($icon !== null)
-            <x-dynamic-component
-                :component="$item->active ? $activeIcon : $icon"
-                class="{{ $breakpoint->itemIconClasses() }}"
-            />
-        @endif
     </{{ $isLink ? 'a' : 'span' }}>
 </li>

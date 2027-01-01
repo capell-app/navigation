@@ -33,6 +33,7 @@ function navigationRenderedMenu(HeaderNavigationBreakpoint $breakpoint = HeaderN
     Blaze::disable();
     $context = new FrontendContext(null, null, null, null, new Theme(['meta' => ['dark_mode_toggle' => $darkModeToggle]]), [], null);
     $context->setFrontendData('runtimeManifest', FrontendRuntimeManifestData::forRenderingStrategy(RenderingStrategyEnum::FullLivewire));
+
     app()->instance(FrontendContextReader::class, $context);
     Frontend::clearResolvedInstance(FrontendContextReader::class);
     $menu = new NavigationRenderData(null, 'main', 'Main', 'menu', collect([
@@ -40,7 +41,7 @@ function navigationRenderedMenu(HeaderNavigationBreakpoint $breakpoint = HeaderN
     ]));
     $context->setFrontendData(NavigationFrontendRuntimeManifestContributor::renderModelKey('main'), $menu);
     View::share('menu', $menu);
-    View::share('navigation', null);
+    View::share('navigation');
 
     return view('capell-navigation::components.header.navigation', [
         'menu' => $menu, 'itemClass' => '', 'breakpoint' => $breakpoint,
@@ -57,7 +58,7 @@ it('renders both registered header scenarios with independent responsive menus',
     navigationRenderedMenu();
     $registry = new RenderHookRegistry;
     app()->instance(RenderHookRegistry::class, $registry);
-    (new NavigationServiceProvider(app()))->registerInstalledPackage();
+    new NavigationServiceProvider(app())->registerInstalledPackage();
 
     foreach ([
         'frontend-default-primary-navigation' => 'lg',
@@ -68,23 +69,22 @@ it('renders both registered header scenarios with independent responsive menus',
         expect($xpath->count('//a[@href="/home"]'))->toBe(1)
             ->and($xpath->count('//button[@aria-controls="main-menu"]'))->toBe(1);
     }
+
     expect($registry->renderAll(RenderHookLocation::HeaderAfter, scenario: 'unrelated', target: 'capell::header.index'))->toBe('');
 });
 
-it('centres the dark mode icon in the round desktop button and names the mode it switches to', function (HeaderNavigationBreakpoint $breakpoint, string $desktop): void {
+it('names the mode the light and dark switch goes to, and keeps it out of the menu that opens', function (HeaderNavigationBreakpoint $breakpoint): void {
     $html = new RenderedHtml(navigationRenderedMenu($breakpoint, darkModeToggle: true));
     $button = $html->element('//button[@*[name()="x-on:click"]="toggleDarkMode"]');
-    $iconWrapper = $html->element('//button[@*[name()="x-on:click"]="toggleDarkMode"]/span[.//svg]');
-    $iconClasses = preg_split('/\s+/', trim($iconWrapper->getAttribute('class'))) ?: [];
 
-    // The mobile row keeps the icon at the end; the round desktop button must not push it off centre.
-    expect($iconClasses)->toContain('ms-auto')->toContain($desktop . ':ms-0')
-        ->and($html->count('//button[@*[name()="x-on:click"]="toggleDarkMode"]//svg'))->toBe(2)
+    expect($button->getAttribute('aria-label'))->toBe(__('capell-frontend::generic.dark_mode'))
         ->and(preg_replace('/\s+/', ' ', $button->getAttribute('x-bind:title')))
-        ->toBe(preg_replace('/\s+/', ' ', $button->getAttribute('x-bind:aria-label')));
+        ->toBe(preg_replace('/\s+/', ' ', $button->getAttribute('x-bind:aria-label')))
+        ->and($html->count('//*[@id="main-menu"]//button[@*[name()="x-on:click"]="toggleDarkMode"]'))->toBe(0)
+        ->and(new RenderedHtml(navigationRenderedMenu($breakpoint))->count('//button[@*[name()="x-on:click"]="toggleDarkMode"]'))->toBe(0);
 })->with([
-    'default header' => [HeaderNavigationBreakpoint::Lg, 'lg'],
-    'foundation header' => [HeaderNavigationBreakpoint::Xl, 'xl'],
+    'default header' => [HeaderNavigationBreakpoint::Lg],
+    'foundation header' => [HeaderNavigationBreakpoint::Xl],
 ]);
 
 it('renders a labelled menu toggle whose controlled navigation exists', function (): void {
@@ -231,6 +231,15 @@ it('only releases mobile menu inert attributes owned by navigation', function (H
         assert.equal(existingHeaderButton.getAttribute('aria-hidden'), 'true')
         assert.equal(navigationOwnedHeaderLink.hasAttribute('inert'), false)
 
+        // A phone is turned while the menu is open, and the header puts this link into the menu.
+        menu.setPageInert(true)
+        root.children.push(navigationOwnedHeaderLink)
+        menu.setPageInert(false)
+
+        assert.equal(navigationOwnedHeaderLink.hasAttribute('inert'), false)
+        assert.equal(navigationOwnedHeaderLink.hasAttribute('aria-hidden'), false)
+        root.children.pop()
+
         menu.mobileMenuMediaQuery = { matches: false }
         menu.setPageInert(true)
 
@@ -260,8 +269,9 @@ it('registers each header scenario once when a provider or registry is resolved 
         foreach ([new NavigationServiceProvider(app()), new NavigationServiceProvider(app())] as $provider) {
             $provider->registerInstalledPackage();
         }
+
         $html = $registry->renderAll(RenderHookLocation::HeaderAfter, scenario: 'frontend-default-primary-navigation', target: 'capell::header.index');
-        expect((new RenderedHtml($html))->count('//a[@href="/home"]'))->toBe(1);
+        expect(new RenderedHtml($html)->count('//a[@href="/home"]'))->toBe(1);
     }
 });
 
@@ -273,12 +283,13 @@ it('defers rendered navigation until the package is installed', function (): voi
     $provider = new NavigationServiceProvider(app());
     $provider->register();
     $provider->boot();
+
     expect($registry->renderAll(RenderHookLocation::HeaderAfter, scenario: 'frontend-default-primary-navigation', target: 'capell::header.index'))->toBe('');
 
     CapellCore::forcePackageInstalled(NavigationServiceProvider::$packageName);
     $provider->registerInstalledPackage();
     $html = $registry->renderAll(RenderHookLocation::HeaderAfter, scenario: 'frontend-default-primary-navigation', target: 'capell::header.index');
-    expect((new RenderedHtml($html))->count('//a[@href="/home"]'))->toBe(1);
+    expect(new RenderedHtml($html)->count('//a[@href="/home"]'))->toBe(1);
 });
 
 it('renders an item with an unsafe URL as text rather than a link with an empty destination', function (): void {
@@ -295,6 +306,7 @@ it('renders a dropdown child with an unsafe URL as text rather than a link with 
     Blaze::disable();
     $context = new FrontendContext(null, null, null, null, new Theme(['meta' => ['dark_mode_toggle' => false]]), [], null);
     $context->setFrontendData('runtimeManifest', FrontendRuntimeManifestData::forRenderingStrategy(RenderingStrategyEnum::FullLivewire));
+
     app()->instance(FrontendContextReader::class, $context);
     Frontend::clearResolvedInstance(FrontendContextReader::class);
 
@@ -312,6 +324,52 @@ it('renders a dropdown child with an unsafe URL as text rather than a link with 
         ->and($html)->not->toContain('javascript:');
 });
 
+it('makes the name of an item with pages under it a link, and opens its list with the arrow beside it', function (HeaderNavigationBreakpoint $breakpoint): void {
+    navigationRenderedMenu();
+    $leaf = new NavigationItemData(label: 'Rye loaf', data: ['url' => '/rye-loaf']);
+    $breads = new NavigationItemData(label: 'Breads', data: ['url' => '/breads'], children: new DataCollection(NavigationItemData::class, [$leaf]));
+    $bakery = new NavigationItemData(label: 'Our bakery', data: ['url' => '/our-bakery'], children: new DataCollection(NavigationItemData::class, [$breads]));
+    $html = new RenderedHtml(view('capell-navigation::components.header.menu.dropdown', [
+        'id' => 1, 'item' => $bakery, 'navigation' => null, 'index' => 0, 'itemClass' => '', 'breakpoint' => $breakpoint,
+    ])->render());
+
+    // An expression whose quotes were escaped twice would stop the menu from opening.
+    foreach (['x-effect', 'x-on:keydown.escape', 'x-on:focusin.window'] as $expression) {
+        expect($html->element('//li[@*[name()="' . $expression . '"]]')->getAttribute($expression))
+            ->not->toBe('')->not->toContain('&#039;')->not->toContain('&amp;');
+    }
+
+    foreach (['/our-bakery' => 'Our bakery', '/breads' => 'Breads'] as $address => $name) {
+        $button = $html->element('//a[@href="' . $address . '"]/following-sibling::button[1]');
+
+        expect(trim($html->element('//a[@href="' . $address . '"]')->textContent))->toBe($name)
+            ->and($button->getAttribute('aria-label'))->toBe('More under ' . $name)
+            ->and(trim($button->textContent))->toBe('')
+            ->and($button->hasAttribute(':aria-expanded'))->toBeTrue();
+    }
+
+    // The list inside opens in place, so the panel around it cannot cut it off.
+    expect($html->count('//li[contains(@class, "capell-menu-parent-inside")]/a[@href="/breads"]'))->toBe(1)
+        ->and($html->count('//li[contains(@class, "capell-menu-parent-inside")]/a[@href="/our-bakery"]'))->toBe(0);
+})->with([
+    'default header' => [HeaderNavigationBreakpoint::Lg],
+    'foundation header' => [HeaderNavigationBreakpoint::Xl],
+]);
+
+it('keeps the name on the button when an item with pages under it has no page of its own', function (?string $url): void {
+    navigationRenderedMenu();
+    $child = new NavigationItemData(label: 'Prices', data: ['url' => '/prices']);
+    $heading = new NavigationItemData(label: 'Services', data: ['url' => $url], children: new DataCollection(NavigationItemData::class, [$child]));
+    $html = new RenderedHtml(view('capell-navigation::components.header.menu.dropdown', [
+        'id' => 1, 'item' => $heading, 'navigation' => null, 'index' => 0, 'itemClass' => '', 'breakpoint' => HeaderNavigationBreakpoint::Xl,
+    ])->render());
+    $button = $html->element('//button[@*[name()="x-ref"]]');
+
+    expect(trim($button->textContent))->toBe('Services')
+        ->and($button->hasAttribute('aria-label'))->toBeFalse()
+        ->and($html->count('//a'))->toBe(1);
+})->with(['a heading' => [null], 'no address in this language' => ['#'], 'an unsafe address' => ['javascript:alert(1)']]);
+
 it('renders menu children as a plain nested list when no theme provides the dropdown', function (): void {
     // The monorepo test application registers Theme Foundation, so remove its views and give the guard a Blade compiler without it.
     $finder = View::getFinder();
@@ -320,14 +378,15 @@ it('renders menu children as a plain nested list when no theme provides the drop
         $finder->getHints()['capell'],
         static fn (string $path): bool => ! str_contains($path, '/theme-foundation/'),
     )));
-    app()->instance(OptionalBladeComponent::class, new OptionalBladeComponent(new BladeCompiler(app(Filesystem::class), sys_get_temp_dir())));
-    expect(app(OptionalBladeComponent::class)->resolves('capell::dropdown'))->toBeFalse()
-        ->and(app(BladeCompiler::class)->getAnonymousComponentPaths())->not->toBeEmpty();
+    app()->instance(OptionalBladeComponent::class, new OptionalBladeComponent(new BladeCompiler(resolve(Filesystem::class), sys_get_temp_dir())));
+    expect(resolve(OptionalBladeComponent::class)->resolves('capell::dropdown'))->toBeFalse()
+        ->and(resolve(BladeCompiler::class)->getAnonymousComponentPaths())->not->toBeEmpty();
 
     Blaze::disable();
     $context = new FrontendContext(null, null, null, null, new Theme(['meta' => ['dark_mode_toggle' => false]]), [], null);
     $manifest = FrontendRuntimeManifestData::forRenderingStrategy(RenderingStrategyEnum::FullLivewire);
     $manifest->usesAlpine = true;
+
     $context->setFrontendData('runtimeManifest', $manifest);
     app()->instance(FrontendContextReader::class, $context);
     Frontend::clearResolvedInstance(FrontendContextReader::class);
@@ -338,7 +397,7 @@ it('renders menu children as a plain nested list when no theme provides the drop
     ]));
     $context->setFrontendData(NavigationFrontendRuntimeManifestContributor::renderModelKey('main'), $menu);
     View::share('menu', $menu);
-    View::share('navigation', null);
+    View::share('navigation');
 
     $html = view('capell-navigation::components.header.navigation', [
         'menu' => $menu, 'itemClass' => '', 'breakpoint' => HeaderNavigationBreakpoint::Lg,
@@ -350,7 +409,7 @@ it('renders menu children as a plain nested list when no theme provides the drop
 });
 
 it('keeps apostrophes in the header toggle labels from breaking the Alpine expressions', function (): void {
-    app('translator')->addLines([
+    resolve('translator')->addLines([
         'generic.open_menu' => "Ouvrir l'menu",
         'generic.close_menu' => "Fermer l'menu",
     ], app()->getLocale(), 'capell-frontend');

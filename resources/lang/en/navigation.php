@@ -15,9 +15,11 @@ return [
         'more' => '+:count more',
     ],
     'item_target' => [
-        'row' => ':label · :target',
         'preview' => ':type: :target',
         'page_missing' => ':type: not found',
+        'page_in_bin' => 'In the bin',
+        'page_not_live' => 'Not live',
+        'page_not_in_language' => "Not in this menu's language",
     ],
     'changed_meanwhile' => [
         'title' => 'This menu was changed after you opened it',

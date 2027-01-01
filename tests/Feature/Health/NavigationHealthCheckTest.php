@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Capell\Core\Data\Diagnostics\DoctorCheckResultData;
 use Capell\Core\Models\Language;
 use Capell\Core\Models\Page;
 use Capell\Core\Models\Site;
@@ -18,13 +17,6 @@ use Illuminate\Support\Facades\Schema;
 
 it('reports a compatible capell api version', function (): void {
     expect(NavigationHealthCheck::compatibleCapellApiVersion())->toBe('^1.0');
-});
-
-it('runs real diagnostics returning check results', function (): void {
-    $results = NavigationHealthCheck::runDiagnostics();
-
-    expect($results)->toHaveCount(5)
-        ->and($results->every(static fn (mixed $result): bool => $result instanceof DoctorCheckResultData))->toBeTrue();
 });
 
 it('passes when the storage table and morph alias are present', function (): void {

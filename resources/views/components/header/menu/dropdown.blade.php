@@ -6,6 +6,7 @@
     'navigation',
     'item',
     'breakpoint' => \Capell\Navigation\Enums\HeaderNavigationBreakpoint::Lg,
+    'nested' => false,
 ])
 @php
     use Capell\Frontend\Facades\Frontend;
@@ -14,6 +15,7 @@
     use Capell\Navigation\Support\OptionalBladeComponent;
     use Capell\Navigation\Support\SafeIcon;
     use Capell\Navigation\Support\SafeUrl;
+    use Illuminate\Support\HtmlString;
 
     /** @var NavigationItemData $item */
     $currentDropdownName = $dropdownName . '-' . ($id !== null ? (string) $id : hash('sha256', $item->label));
@@ -29,6 +31,30 @@
     $megaColumnClass = $breakpoint->megaColumnClass($megaColumns);
     $hasMegaPanel = $dropdownLayout === NavigationDropdownLayout::Mega
         && (! empty($item->data['mega_panel_heading']) || ! empty($item->data['mega_panel_description']));
+    // The name opens its own page and the arrow beside it the list. Without a page the name is part of the button.
+    $ownUrl = SafeUrl::sanitise(is_string($item->data['url'] ?? null) ? $item->data['url'] : null);
+    $ownUrl = $ownUrl === '#' ? null : $ownUrl;
+    $isExternalUrl = $ownUrl !== null && preg_match('/^[a-z][a-z0-9+.-]*:/i', $ownUrl) === 1;
+    $isCurrent = $item->active && ! collect($item->children)->contains(static fn (mixed $child): bool => $child->active);
+    $rel = is_string($item->data['rel'] ?? null) && trim($item->data['rel']) !== ''
+        ? trim($item->data['rel'])
+        : (($item->data['target'] ?? null) === '_blank' && $isExternalUrl ? 'noopener noreferrer' : null);
+    $itemClasses = [
+        $itemClass,
+        'hover:text-primary focus:text-primary' => ! $item->active,
+        'active text-primary' => $item->active,
+        $item->data['class'] ?? '',
+    ];
+    // A list inside a list opens in place. It stays open when something beside it is chosen: closing it would move
+    // that away from under the pointer before the click counts.
+    $isInside = $nested === true;
+    // HtmlString, because a dynamic component escapes plain text twice, and Alpine then cannot read its quotes.
+    $toggleRef = "\$refs['{$currentDropdownName}_toggle']";
+    $panelRef = "\$refs['{$currentDropdownName}_dropdown']";
+    $onOpen = new HtmlString("isOpen && \$nextTick(() => window.capellKeepMenuPanelInView?.({$panelRef}))");
+    $onEscape = new HtmlString("if (isOpen) { \$event.preventDefault(); \$event.stopPropagation(); close({$toggleRef}) }");
+    $onFocusElsewhere = $isInside ? null : new HtmlString("! {$panelRef}.contains(\$event.target) && close()");
+    $onClickOutside = $isInside ? '' : "window.matchMedia('{$breakpoint->desktopMediaQuery()}').matches ? close({$toggleRef}) : null";
 @endphp
 
 @if (! $usesDropdownComponent)
@@ -83,40 +109,67 @@
             $breakpoint->megaDropdownClasses() => $dropdownLayout === NavigationDropdownLayout::Mega,
         ])
         container-tag="li"
-        :container-class="$breakpoint->dropdownContainerClasses()"
+        :container-class="$breakpoint->dropdownContainerClasses() . ' capell-menu-parent' . ($isInside ? ' capell-menu-parent-inside' : '')"
         panel-tag="div"
-        panel-click-outside="window.matchMedia('{{ $breakpoint->desktopMediaQuery() }}').matches ? close($refs['{{ $currentDropdownName }}_toggle']) : null"
+        :panel-click-outside="$onClickOutside"
         panel-hidden-class="pointer-events-none invisible opacity-0"
         panel-visible-class="visible opacity-100"
         :stop-trigger-click-propagation="true"
         trigger-click="toggle()"
         trigger-type="button"
         :use-float="false"
-        x-on:focusin.window="! $refs['{{ $currentDropdownName }}_dropdown'].contains($event.target) && close()"
-        x-on:keydown.escape.prevent.stop="close($refs['{{ $currentDropdownName }}_toggle'])"
+        :x-effect="$onOpen"
+        :x-on:focusin.window="$onFocusElsewhere"
+        :x-on:keydown.escape="$onEscape"
     >
-        <x-slot:trigger
-            @class([
-            $itemClass,
-            'hover:text-primary focus:text-primary' => ! $item->active,
-            'active text-primary' => $item->active,
-            $item->data['class'] ?? '',
-        ])
-        >
-            @if (SafeIcon::resolve($item->data['icon'] ?? null) !== null)
-                <x-dynamic-component
-                    class="h-6 w-6"
-                    :component="SafeIcon::resolve($item->data['icon'])"
-                />
-            @endif
+        @if ($ownUrl !== null)
+            <x-slot:beside>
+                <a
+                    href="{{ $ownUrl }}"
+                    @if ($isCurrent) aria-current="page" @endif
+                    @if (! empty($item->data['target'])) target="{{ $item->data['target'] }}" @endif
+                    @if ($rel !== null) rel="{{ $rel }}" @endif
+                    @if ($usesWireNavigate && ! $isExternalUrl) wire:navigate @endif
+                    @class([...$itemClasses, 'capell-menu-name'])
+                >
+                    @if (SafeIcon::resolve($item->data['icon'] ?? null) !== null)
+                        <x-dynamic-component
+                            class="nav-item-icon h-6 w-6"
+                            :component="SafeIcon::resolve($item->data['icon'])"
+                        />
+                    @endif
 
-            <span
-                @class([
+                    <span
+                        @class([
+                            $breakpoint->hiddenLabelClasses() => ! empty($item->data['hide_label']),
+                        ])
+                    >
+                        {{ $item->label }}
+                    </span>
+                </a>
+            </x-slot:beside>
+        @endif
+
+        <x-slot:trigger
+            :aria-label="$ownUrl !== null ? __('capell-navigation::public.more_under', ['name' => $item->label]) : null"
+            @class([...$itemClasses, 'capell-menu-arrow' => $ownUrl !== null])
+        >
+            @if ($ownUrl === null)
+                @if (SafeIcon::resolve($item->data['icon'] ?? null) !== null)
+                    <x-dynamic-component
+                        class="nav-item-icon h-6 w-6"
+                        :component="SafeIcon::resolve($item->data['icon'])"
+                    />
+                @endif
+
+                <span
+                    @class([
                 $breakpoint->hiddenLabelClasses() => ! empty($item->data['hide_label']),
             ])
-            >
-                {{ $item->label }}
-            </span>
+                >
+                    {{ $item->label }}
+                </span>
+            @endif
 
             @svg('heroicon-o-chevron-right', $breakpoint->chevronClasses())
         </x-slot:trigger>
@@ -190,6 +243,7 @@
                             'navigation' => $navigation,
                             'index' => $loop->index,
                             'breakpoint' => $breakpoint,
+                            'nested' => true,
                         ])
                     @else
                         @php($childUrl = SafeUrl::sanitise($child->data['url'] ?? null))
@@ -197,6 +251,7 @@
                             {{-- No safe destination: show text, never an anchor with an empty href. --}}
                             <{{ $childUrl !== null ? 'a' : 'span' }}
                                 @if ($childUrl !== null) href="{{ $childUrl }}" @endif
+                                @if ($childUrl !== null && $child->active) aria-current="page" @endif
                                 @if ($childUrl !== null && ! empty($child->data['target'])) target="{{ $child->data['target'] }}" @endif
                                 @if ($childUrl !== null && $usesWireNavigate) wire:navigate @endif
                                 @class([

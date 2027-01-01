@@ -2,30 +2,46 @@
 
 declare(strict_types=1);
 
-use Capell\Navigation\Enums\NavigationCacheEnum;
+use Capell\Core\Models\Language;
+use Capell\Core\Models\Site;
+use Capell\Navigation\Contracts\NavigationNamesResolver;
 use Capell\Navigation\Models\Navigation;
-use Illuminate\Support\Facades\Cache;
 
-it('flushes navigation names cache on save', function (): void {
-    $navigation = Navigation::factory()->create();
+it('offers the new name of a renamed menu straight away', function (): void {
+    [$navigation, $names] = navigationObserverMenu();
 
-    Cache::driver('array')->forever(NavigationCacheEnum::NavigationNames->value . '-null-' . hash('sha256', json_encode([], JSON_THROW_ON_ERROR)), true);
+    expect($names())->toBe([$navigation->id => 'Main menu']);
 
-    $navigation->name = 'Updated';
-    $navigation->save();
+    $navigation->update(['name' => 'Shop menu']);
 
-    $registry = Cache::driver('array')->get('capell-core-cache-keys', []);
-    expect($registry)->not()->toContain(NavigationCacheEnum::NavigationNames->value . '-null-' . hash('sha256', json_encode([], JSON_THROW_ON_ERROR)));
+    expect($names())->toBe([$navigation->id => 'Shop menu']);
 });
 
-it('flushes navigation names cache on delete', function (): void {
-    $navigation = Navigation::factory()->create();
+it('stops offering a deleted menu straight away', function (): void {
+    [$navigation, $names] = navigationObserverMenu();
 
-    $cacheKey = NavigationCacheEnum::NavigationNames->value . '-null-' . hash('sha256', json_encode([], JSON_THROW_ON_ERROR));
-    Cache::driver('array')->forever($cacheKey, true);
+    expect($names())->toBe([$navigation->id => 'Main menu']);
 
     $navigation->delete();
 
-    $registry = Cache::driver('array')->get('capell-core-cache-keys', []);
-    expect($registry)->not()->toContain($cacheKey);
+    expect($names())->toBe([]);
 });
+
+/**
+ * @return array{Navigation, Closure(): array<int, string>}
+ */
+function navigationObserverMenu(): array
+{
+    $language = Language::factory()->create();
+    $site = Site::factory()->create();
+    $navigation = Navigation::factory()->create([
+        'name' => 'Main menu',
+        'site_id' => $site->getKey(),
+        'language_id' => $language->getKey(),
+    ]);
+
+    return [
+        $navigation,
+        static fn (): array => resolve(NavigationNamesResolver::class)->resolve((int) $site->getKey(), [(int) $language->getKey()]),
+    ];
+}

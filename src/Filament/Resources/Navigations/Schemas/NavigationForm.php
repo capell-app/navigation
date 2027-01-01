@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Capell\Navigation\Filament\Resources\Navigations\Schemas;
 
 use Capell\Admin\Data\Configurators\ConfiguratorContextData;
+use Capell\Admin\Filament\Components\Forms\KeepsUnshownValues;
 use Capell\Admin\Filament\Contracts\FormConfigurator;
 use Capell\Admin\Support\Configurators\ConfiguratorResolver;
 use Capell\Core\Models\Blueprint;
 use Capell\Navigation\Enums\NavigationConfiguratorTypeEnum;
 use Capell\Navigation\Filament\Configurators\Navigations\DefaultNavigationConfigurator;
+use Capell\Navigation\Models\Navigation;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Database\Eloquent\Model;
@@ -32,7 +34,7 @@ class NavigationForm implements FormConfigurator
                 ? $resolver->resolveForType($type, NavigationConfiguratorTypeEnum::Navigation, DefaultNavigationConfigurator::getKey())
                 : DefaultNavigationConfigurator::class;
 
-            return $adminType::configure($configurator, $context);
+            return KeepsUnshownValues::addTo($adminType::configure($configurator, $context), Navigation::class);
         }
 
         // A schema with no state path (such as the list page's own form, built when one of its

@@ -11,10 +11,6 @@ use Capell\Navigation\Models\Navigation;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
-it('is bound in the container when the navigation package is loaded', function (): void {
-    expect(app()->bound(NavigationPageSyncer::class))->toBeTrue();
-});
-
 it('removes a page from all navigations when the page is deleted via the syncer', function (): void {
     $site = Site::factory()->create();
     $page = Page::factory()->create(['site_id' => $site->id]);

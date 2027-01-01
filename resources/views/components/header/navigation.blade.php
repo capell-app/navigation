@@ -25,6 +25,19 @@
 @if (($menu ?? null) instanceof NavigationRenderData && $items->isNotEmpty())
     @if ($usesAlpine)
         <script>
+            // A list near the edge of the screen moves in as far as it has to.
+            window.capellKeepMenuPanelInView = (panel) => {
+                panel.style.transform = '';
+
+                if (window.getComputedStyle(panel).position !== 'absolute') return;
+
+                const room = document.documentElement.clientWidth - 16;
+                const box = panel.getBoundingClientRect();
+                const shift = box.right > room ? Math.max(room - box.right, 16 - box.left) : Math.max(0, 16 - box.left);
+
+                if (shift !== 0) panel.style.transform = `translateX(${shift}px)`;
+            };
+
             window.capellHeaderNavigation = () => ({
                 isMenuOpen: false,
                 isClosingMenu: false,
@@ -94,6 +107,9 @@
                     focusAfter && focusAfter.focus();
                 },
                 isMobileMenuViewport() {
+                    // The header folds its menu on a wide screen too, when its parts do not fit on one line.
+                    if (this.$el.closest('[data-header-folded]')) return true;
+
                     return this.mobileMenuMediaQuery?.matches ?? window.matchMedia('{{ $breakpoint->mobileMediaQuery() }}').matches;
                 },
                 handleMobileMenuMediaChange() {
@@ -128,6 +144,7 @@
                         ...this.$refs.menuPanel.querySelectorAll(
                             'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
                         ),
+                        this.$root.querySelector('.capell-header-scheme'),
                     ];
 
                     return elements.filter((element) => {
@@ -144,7 +161,8 @@
                     if (!this.isMobileMenuViewport()) return;
 
                     const elements = this.focusableMenuElements();
-                    const firstMenuElement = elements.find((element) => element !== this.$refs.toggleMenu);
+                    // Not the search box: on a phone that would open the keyboard over the menu.
+                    const firstMenuElement = elements.find((element) => element !== this.$refs.toggleMenu && !element.closest('form'));
 
                     (firstMenuElement || this.$refs.menuPanel).focus();
                 },
@@ -214,14 +232,15 @@
                         .closest('header')
                         ?.querySelectorAll('a, button, input, select, textarea, [tabindex]:not([tabindex="-1"])')
                         .forEach((element) => {
-                            if (this.$el.contains(element)) return;
-
-                            if (shouldInert) {
-                                applyNavigationInert(element);
+                            // A part of the header may have moved into the menu meanwhile, so all are released.
+                            if (!shouldInert) {
+                                releaseNavigationInert(element);
                                 return;
                             }
 
-                            releaseNavigationInert(element);
+                            if (this.$el.contains(element)) return;
+
+                            applyNavigationInert(element);
                         });
                 },
             });
@@ -291,6 +310,7 @@
             <nav
                 id="main-menu"
                 tabindex="-1"
+                @if ($usesAlpine) data-header-menu @endif
                 x-ref="menuPanel"
                 aria-label="{{ __('capell-navigation::public.landmark.main') }}"
                 @class([
@@ -337,49 +357,6 @@
                     @endforeach
                 </ul>
 
-                @if ($theme->getMeta('dark_mode_toggle'))
-                    <div class="{{ $breakpoint->darkModeWrapperClasses() }}">
-                        <button
-                            type="button"
-                            class="{{ $breakpoint->darkModeButtonClasses() }}"
-                            aria-label="{{ __('capell-frontend::generic.dark_mode') }}"
-                            @if ($usesAlpine)
-                                x-on:click="toggleDarkMode"
-                                x-bind:aria-label="
-                                    isDarkMode
-                                        ? @js(__('capell-frontend::generic.light_mode'))
-                                        : @js(__('capell-frontend::generic.dark_mode'))
-                                "
-                                x-bind:title="
-                                    isDarkMode
-                                        ? @js(__('capell-frontend::generic.light_mode'))
-                                        : @js(__('capell-frontend::generic.dark_mode'))
-                                "
-                            @endif
-                        >
-                            <span
-                                class="{{ $breakpoint->mobileOnlyClass() }}"
-                                @if ($usesAlpine)
-                                    x-text="
-                                        isDarkMode
-                                            ? @js(__('capell-frontend::generic.light_mode'))
-                                            : @js(__('capell-frontend::generic.dark_mode'))
-                                    "
-                                @endif
-                            >
-                                {{ __('capell-frontend::generic.dark_mode') }}
-                            </span>
-
-                            <span
-                                class="{{ $breakpoint->darkModeIconClasses() }}"
-                            >
-                                @svg('heroicon-o-sun', 'hidden h-4 w-4 md:h-5 md:w-5 dark:block')
-                                @svg('heroicon-o-moon', 'h-4 w-4 stroke-current md:h-5 md:w-5 dark:hidden')
-                            </span>
-                        </button>
-                    </div>
-                @endif
-
                 {!!
                     app(RenderHookRegistry::class)->renderAll(
                         RenderHookLocation::HeaderAfter,
@@ -389,5 +366,12 @@
                 !!}
             </nav>
         </div>
+
+        {{-- Beside the menu button at every width, above the open menu, so nobody has to look for it in there. --}}
+        @if ($theme->getMeta('dark_mode_toggle'))
+            <x-capell-navigation::header.scheme-switch
+                :uses-alpine="$usesAlpine"
+            />
+        @endif
     </div>
 @endif

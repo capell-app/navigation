@@ -5,8 +5,8 @@ declare(strict_types=1);
 return [
     'list_kit' => [
         'total' => 'Alle Menüs',
-        'live' => 'Live',
-        'not_live' => 'Nicht live',
+        'live' => 'Online',
+        'not_live' => 'Nicht online',
         'empty' => 'Leere Menüs',
         'publish_state' => 'Sichtbarkeit',
         'empty_filter' => 'Nur Menüs ohne Einträge',
@@ -15,9 +15,11 @@ return [
         'more' => '+:count weitere',
     ],
     'item_target' => [
-        'row' => ':label · :target',
         'preview' => ':type: :target',
         'page_missing' => ':type: nicht gefunden',
+        'page_in_bin' => 'Im Papierkorb',
+        'page_not_live' => 'Nicht live',
+        'page_not_in_language' => 'Nicht in der Sprache dieses Menüs',
     ],
     'changed_meanwhile' => [
         'title' => 'Dieses Menü wurde geändert, nachdem Sie es geöffnet haben',

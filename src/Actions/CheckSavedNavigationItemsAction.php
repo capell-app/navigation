@@ -70,7 +70,7 @@ final class CheckSavedNavigationItemsAction
                 $navigation,
                 $childItems,
                 $position,
-                in_array($status, ['hidden', 'audience', 'parent_omitted', 'not_published', 'target_disabled', 'unavailable'], true),
+                in_array($status, ['hidden', 'audience', 'parent_omitted', 'not_published', 'target_disabled', 'not_in_language', 'unavailable'], true),
             )];
         }
 
@@ -142,15 +142,18 @@ final class CheckSavedNavigationItemsAction
             return 'unavailable';
         }
 
-        return ResolvePublicNavigationPagesAction::run($page::class, [$pageId], $siteId)->isNotEmpty()
-            ? 'ready'
-            : 'target_disabled';
+        if (ResolvePublicNavigationPagesAction::run($page::class, [$pageId], $siteId)->isEmpty()) {
+            return 'target_disabled';
+        }
+
+        return $navigation->language !== null
+            && ResolvePublicNavigationPagesAction::run($page::class, [$pageId], $siteId, $navigation->language)->isEmpty()
+                ? 'not_in_language'
+                : 'ready';
     }
 
     /**
      * The page an item links to, only when the menu's site has it and the reader may see it.
-     *
-     * @return (Model&Pageable<Model>)|null
      */
     private function targetPage(Navigation $navigation, NavigationItemData $item): (Model&Pageable)|null
     {

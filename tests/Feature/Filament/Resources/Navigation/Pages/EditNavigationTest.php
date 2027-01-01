@@ -48,7 +48,7 @@ it('can retrieve data', function (): void {
         ]);
 });
 
-it('shows the source purpose and editable key when replicating a footer navigation', function (): void {
+it('offers a copy of a footer menu as a custom menu with its own key', function (): void {
     $navigation = Navigation::factory()->create([
         'key' => 'footer',
         'name' => 'Footer navigation',
@@ -60,9 +60,10 @@ it('shows the source purpose and editable key when replicating a footer navigati
         ->assertSuccessful()
         ->mountAction('replicate');
 
-    $component->assertFormSet(['purpose' => NavigationPurpose::Footer], 'mountedActionSchema0');
+    // "footer-2" is not the footer's key, so the window must not say it is the footer menu.
+    $component->assertFormSet(['purpose' => NavigationPurpose::Custom], 'mountedActionSchema0');
 
-    expect($component->get('mountedActions.0.data.key'))->toBe('footer');
+    expect($component->get('mountedActions.0.data.key'))->toBe('footer-2');
 
     $component
         ->assertFormFieldVisible('key', 'mountedActionSchema0')
@@ -93,7 +94,7 @@ it('shows a registered custom key when replicating a custom navigation', functio
 
         $component->assertFormSet(['purpose' => NavigationPurpose::Custom], 'mountedActionSchema0');
 
-        expect($component->get('mountedActions.0.data.key'))->toBe('account-menu');
+        expect($component->get('mountedActions.0.data.key'))->toBe('account-menu-2');
 
         $component
             ->assertFormFieldVisible('key', 'mountedActionSchema0')

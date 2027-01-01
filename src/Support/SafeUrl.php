@@ -58,6 +58,20 @@ final class SafeUrl
     }
 
     /**
+     * Put `https://` before an address typed without it, such as `www.instagram.com/bakery`.
+     *
+     * Everything else comes back as it was, trimmed: a path of the site, a file name, an address that has its scheme.
+     */
+    public static function complete(string $url): string
+    {
+        $url = trim($url);
+        $isWebsite = preg_match('~^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?<ending>[a-z]{2,})(?::\d{1,5})?(?:[/?#]\S*)?$~i', $url, $parts) === 1
+            && ! in_array(strtolower($parts['ending']), ['html', 'htm', 'php', 'pdf', 'jpg', 'jpeg', 'png', 'webp'], true);
+
+        return $isWebsite ? 'https://' . $url : $url;
+    }
+
+    /**
      * Render-time defence: return the URL when it passes the allowlist,
      * otherwise null so the link is neutralised rather than executed.
      */

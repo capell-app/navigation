@@ -17,7 +17,9 @@ use Capell\Core\Models\Language;
 use Capell\Core\Models\Site;
 use Capell\Core\Support\Permissions\SiteAccess;
 use Capell\Core\Support\TableName;
+use Capell\Navigation\Actions\BuildNavigationCopyDataAction;
 use Capell\Navigation\Actions\ReorderNavigationItemsAction;
+use Capell\Navigation\Filament\Components\Forms\Navigation\MenuItemList;
 use Capell\Navigation\Filament\Components\Tables\Columns\Navigation\NavigationItemsColumn;
 use Capell\Navigation\Filament\Resources\Navigations\NavigationResource;
 use Capell\Navigation\Filament\Resources\Navigations\Pages\ListNavigations;
@@ -41,7 +43,6 @@ use Illuminate\Contracts\Database\Eloquent\Builder as BuilderContract;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Override;
-use Saade\FilamentAdjacencyList\Forms\Components\AdjacencyList;
 
 class NavigationsTable implements TableConfigurator
 {
@@ -73,7 +74,8 @@ class NavigationsTable implements TableConfigurator
                 static::reorderAction(),
                 EditAction::make('edit'),
                 ActionGroup::make([
-                    ReplicateAction::make('replicate'),
+                    ReplicateAction::make('replicate')
+                        ->mutateRecordDataUsing(fn (Navigation $record, array $data): array => BuildNavigationCopyDataAction::run($record, $data)),
                     DeleteAction::make('delete')
                         ->modalHeading(__('capell-navigation::navigation.delete_modal.heading'))
                         ->modalDescription(__('capell-navigation::navigation.delete_modal.description')),
@@ -82,12 +84,15 @@ class NavigationsTable implements TableConfigurator
             ])
             ->toolbarActions([
                 DeleteBulkAction::make('delete')
+                    ->authorizeIndividualRecords('delete')
                     ->modalHeading(__('capell-navigation::navigation.delete_bulk_modal.heading'))
                     ->modalDescription(__('capell-navigation::navigation.delete_bulk_modal.description')),
                 ForceDeleteBulkAction::make('forceDelete')
+                    ->authorizeIndividualRecords('forceDelete')
                     ->modalHeading(__('capell-navigation::navigation.force_delete_bulk_modal.heading'))
                     ->modalDescription(__('capell-navigation::navigation.force_delete_bulk_modal.description')),
-                RestoreBulkAction::make('restore'),
+                RestoreBulkAction::make('restore')
+                    ->authorizeIndividualRecords('restore'),
             ]);
     }
 
@@ -108,7 +113,7 @@ class NavigationsTable implements TableConfigurator
             ->hidden(fn (Navigation $record): bool => $record->trashed())
             ->fillForm(fn (Navigation $record): array => ['items' => ReorderNavigationItemsAction::treeFor($record)])
             ->schema([
-                AdjacencyList::make('items')
+                MenuItemList::make('items')
                     ->hiddenLabel()
                     ->labelKey('label')
                     ->childrenKey('children')

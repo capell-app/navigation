@@ -9,10 +9,10 @@ use Capell\Navigation\Data\NavigationItemData;
 use Capell\Navigation\Enums\NavigationItemType;
 use Capell\Navigation\Models\Navigation;
 use Capell\Navigation\Support\NavigationPlaces;
+use Capell\Navigation\Support\PageMenuAccess;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Lorisleiva\Actions\Concerns\AsFake;
 use Lorisleiva\Actions\Concerns\AsObject;
@@ -28,14 +28,14 @@ class AddPageToNavigationAction
 
     /**
      * Pass the person asking as $actor when a person, not the system, chose the menu: the
-     * page is then added only when they may update that menu.
+     * page is then added only when they may change that menu from this page.
      *
      * False when the item named by the place is gone, and the page went to the end of that level instead.
      */
     public function handle(Pageable $page, Navigation $navigation, ?string $label = null, ?Authenticatable $actor = null, string $place = NavigationPlaces::END): bool
     {
         throw_if(
-            $actor instanceof Authenticatable && ! Gate::forUser($actor)->allows('update', $navigation),
+            $actor instanceof Authenticatable && ! PageMenuAccess::allows($actor, $navigation, $page),
             AuthorizationException::class,
         );
 

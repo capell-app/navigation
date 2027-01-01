@@ -10,6 +10,7 @@ use Capell\Admin\Filament\Actions\ReplicateAction;
 use Capell\Admin\Filament\Concerns\HasCreateActionOnEditPage;
 use Capell\Admin\Filament\Concerns\HasExtensibleRecordHeading;
 use Capell\Admin\Filament\Concerns\HasPrimaryHeaderAction;
+use Capell\Navigation\Actions\BuildNavigationCopyDataAction;
 use Capell\Navigation\Filament\Resources\Navigations\NavigationResource;
 use Capell\Navigation\Models\Navigation;
 use Filament\Actions\Action;
@@ -21,7 +22,6 @@ use Filament\Resources\Pages\EditRecord;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Arr;
-use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Locked;
 use Override;
@@ -52,12 +52,20 @@ class EditNavigation extends EditRecord
     #[Override]
     public function getTitle(): string|Htmlable
     {
-        return new HtmlString(
-            __('capell-admin::heading.edit_navigation_record', [
-                'name' => Str::limit((string) $this->record->name, 40),
-                'site' => Str::limit((string) ($this->record->site->name ?? ''), 40),
-            ]),
-        );
+        return (string) __('capell-admin::heading.edit_navigation_record', [
+            'name' => Str::limit((string) $this->record->name, 40),
+            'site' => Str::limit((string) ($this->record->site->name ?? ''), 40),
+        ]);
+    }
+
+    /**
+     * Leaving with changes that are not saved asks first. A site with its own panel provider does not turn this on
+     * for the panel, and a menu's added and moved items are only kept by Save.
+     */
+    #[Override]
+    protected function hasUnsavedDataChangesAlert(): bool
+    {
+        return true;
     }
 
     #[Override]
@@ -77,6 +85,7 @@ class EditNavigation extends EditRecord
                     ->redirectAfterCreate(),
                 ReplicateAction::make()
                     ->schema($this->replicateNavigationSchema(...))
+                    ->mutateRecordDataUsing(fn (Navigation $record, array $data): array => BuildNavigationCopyDataAction::run($record, $data))
                     ->hidden($this->record->trashed()),
             ]),
         ];

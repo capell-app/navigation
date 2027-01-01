@@ -10,4 +10,5 @@ return [
         'menu' => 'Navigation',
         'sub_footer' => 'Hilfsnavigation in der Fußzeile',
     ],
+    'more_under' => 'Mehr unter :name',
 ];

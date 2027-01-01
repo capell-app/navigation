@@ -93,7 +93,7 @@ test('themed header displays the main navigation menu', function (): void {
         ->assertElementExists('#header');
 });
 
-test('renders a page with a configured navigation menu', function (NavigationHandle $handle): void {
+test('a page still opens when its site has a menu in this place', function (NavigationHandle $handle): void {
     $site = Site::factory()->withTranslations()->create();
 
     $home = Page::factory()->site($site)->home()->withTranslations()->create();
@@ -264,31 +264,33 @@ function assertNavigationPublicOutputContainsNoAdminInternals(TestResponse $resp
         ->assertDontSee('NavigationResource', false);
 }
 
-test('navigation renders auto_children for page item without error', function (): void {
-    $site = Site::factory()->withTranslations()->create();
-    $parent = Page::factory()->site($site)->withTranslations()->create();
-    Page::factory()->site($site)->withTranslations()->parent($parent)->state(['name' => 'Child 1'])->create();
-    Page::factory()->site($site)->withTranslations()->parent($parent)->state(['name' => 'Child 2'])->create();
-
-    $language = $site->languages->first();
-
-    Navigation::factory()
-        ->site($site)
-        ->language($language)
+test('a menu item can list the pages below its page', function (): void {
+    $theme = Theme::factory()
+        ->defaultMeta()
         ->state([
-            'key' => NavigationHandle::Main,
-            'items' => [
-                [
-                    'type' => NavigationItemType::Page,
-                    'data' => [
-                        'pageable_id' => $parent->id,
-                        'pageable_type' => $parent->getMorphClass(),
-                        'auto_children' => true,
-                    ],
-                ],
+            'key' => 'foundation-children-test',
+            'meta' => [
+                ...Theme::factory()->defaultMeta()->make()->meta,
+                'footer' => false,
+                'header_file' => 'capell-navigation-test::header',
             ],
         ])
         ->create();
 
-    get($parent->pageUrl->full_url)->assertOk();
+    [$page, $site] = createFrontendPageWithMainNavigation($theme);
+    $language = $site->languages->first();
+    Page::factory()->site($site)->withTranslations($language, ['title' => 'Opening hours'])->parent($page)->create();
+    Page::factory()->site($site)->withTranslations($language, ['title' => 'Parking'])->parent($page)->create();
+
+    Navigation::query()->where('key', NavigationHandle::Main)->sole()->update(['items' => [[
+        'label' => 'Current',
+        'type' => NavigationItemType::Page,
+        'data' => [
+            'pageable_id' => $page->id,
+            'pageable_type' => $page->getMorphClass(),
+            'auto_children' => true,
+        ],
+    ]]]);
+
+    get(navigationFeaturePageUrl($page))->assertOk()->assertSee('Opening hours')->assertSee('Parking');
 });

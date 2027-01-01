@@ -28,11 +28,27 @@ class ReplicateSiteNavigationsAction
             ->where('site_id', $source->getKey())
             ->get();
 
-        foreach ($sourceNavigations as $navigation) {
-            $clone = $navigation->replicate();
-            $clone->site()->associate($replica);
-            $clone->items = $this->mapItems($navigation->getRawOriginal('items'), $replacementPages);
-            $clone->save();
+        $languageIds = $replica->translations()->pluck('language_id');
+
+        foreach ($sourceNavigations->groupBy('key') as $copies) {
+            // A site can be copied to start one in another language. Its menus would then be kept for a language the
+            // copy does not have and show nowhere, so the first of each takes the language of the copy.
+            $needsLanguage = ! $copies->contains(
+                static fn (Navigation $navigation): bool => $navigation->language_id === null || $languageIds->contains($navigation->language_id),
+            );
+
+            foreach ($copies as $navigation) {
+                $clone = $navigation->replicate();
+                $clone->site()->associate($replica);
+                $clone->items = $this->mapItems($navigation->getRawOriginal('items'), $replacementPages);
+
+                if ($needsLanguage && $replica->language_id !== null) {
+                    $clone->language_id = $replica->language_id;
+                    $needsLanguage = false;
+                }
+
+                $clone->save();
+            }
         }
     }
 
@@ -74,8 +90,12 @@ class ReplicateSiteNavigationsAction
 
                 if ($sourcePageId !== null && isset($replacementPages[$sourcePageId])) {
                     $replacement = $replacementPages[$sourcePageId];
-                    $item['data']['pageable_id'] = $replacement->getKey();
-                    $item['data']['pageable_type'] = $replacement->getMorphClass();
+                    $item['data'] = [
+                        ...(is_array($item['data']) ? $item['data'] : []),
+                        'pageable_id' => $replacement->getKey(),
+                        'pageable_type' => $replacement->getMorphClass(),
+                        'site_id' => $replacement->site_id,
+                    ];
                 }
             }
 

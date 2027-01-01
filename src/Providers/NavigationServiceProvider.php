@@ -61,6 +61,8 @@ use Capell\Navigation\Support\NavigationFrontendRuntimeManifestContributor;
 use Capell\Navigation\Support\NavigationNamesResolver as ConcreteNavigationNamesResolver;
 use Capell\Navigation\Support\RenderHooks\RegisterFoundationHeaderNavigationHook;
 use Capell\Navigation\View\Composers\NavigationRenderModelComposer;
+use Filament\Support\Assets\Css;
+use Filament\Support\Facades\FilamentAsset;
 use Illuminate\Contracts\Cache\Factory;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Builder;
@@ -249,6 +251,11 @@ final class NavigationServiceProvider extends ServiceProvider
         CapellCore::registerVendorAsset(
             VendorAssetData::tailwindSource('src/Enums/HeaderNavigationBreakpoint.php', self::$packageName),
         );
+
+        // The menu editor's own rows. `filament:assets` publishes it, so no stylesheet has to be built.
+        if (class_exists(CapellAdmin::class)) {
+            FilamentAsset::register([Css::make('menu-items', __DIR__ . '/../../resources/css/menu-items.css')], package: self::$packageName);
+        }
 
         $this->loadTranslationsFrom(__DIR__ . '/../../resources/lang', 'capell-navigation');
         $this->loadViewsFrom(__DIR__ . '/../../resources/views', 'capell-navigation');

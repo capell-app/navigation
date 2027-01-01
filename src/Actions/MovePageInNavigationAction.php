@@ -7,10 +7,10 @@ namespace Capell\Navigation\Actions;
 use Capell\Core\Contracts\Pageable;
 use Capell\Navigation\Models\Navigation;
 use Capell\Navigation\Support\NavigationPlaces;
+use Capell\Navigation\Support\PageMenuAccess;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
 use Lorisleiva\Actions\Concerns\AsFake;
 use Lorisleiva\Actions\Concerns\AsObject;
 use Spatie\LaravelData\DataCollection;
@@ -31,7 +31,7 @@ class MovePageInNavigationAction
      */
     public function handle(Pageable $page, Navigation $navigation, string $place, Authenticatable $actor): bool
     {
-        throw_unless(Gate::forUser($actor)->allows('update', $navigation), AuthorizationException::class);
+        throw_unless(PageMenuAccess::allows($actor, $navigation, $page), AuthorizationException::class);
 
         return DB::transaction(function () use ($navigation, $page, $place): bool {
             $locked = $navigation->newQuery()->whereKey($navigation->getKey())->lockForUpdate()->first();
@@ -54,6 +54,7 @@ class MovePageInNavigationAction
             }
 
             $placed = NavigationPlaces::insert($others, $place, (string) $key, $item);
+            $placed['items'] = NavigationPlaces::keepLimitsUnder($items, $placed['items'], $key);
 
             if ($placed['items'] !== $items) {
                 $locked->update(['items' => $placed['items']]);

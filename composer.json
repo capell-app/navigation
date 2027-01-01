@@ -12,16 +12,19 @@
     "license": "MIT",
     "authors": [
         {
-            "name": "Howdu",
-            "email": "capell.app26@gmail.com",
+            "name": "Capell",
+            "email": "appcapello@gmail.com",
             "role": "Developer"
         }
     ],
     "require": {
         "php": "^8.4",
         "capell-app/admin": "^1.0.100",
-        "capell-app/core": "^1.0.100",
+        "capell-app/core": "^1.0.101",
         "capell-app/frontend": "^1.0.100"
+    },
+    "conflict": {
+        "capell-app/theme-foundation": "<=1.0.66"
     },
     "suggest": {
         "capell-app/theme-foundation": "Provides the dropdown that renders header menu children."

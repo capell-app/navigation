@@ -65,7 +65,11 @@ it('sets up main, footer, and sub-footer navigation', function (): void {
     $navigationDemoCreator->setupFooterNavigation($site, $language);
     $navigationDemoCreator->setupSubFooterNavigation($site, $language);
 
-    expect($site->navigations()->count())->toBeGreaterThanOrEqual(1);
+    expect($site->navigations()->pluck('key')->sort()->values()->all())->toBe([
+        NavigationHandle::Footer->value,
+        NavigationHandle::Main->value,
+        NavigationHandle::SubFooter->value,
+    ]);
 });
 
 it('merges generated footer items into an existing navigation with persisted items', function (): void {

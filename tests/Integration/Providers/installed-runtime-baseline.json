@@ -5,11 +5,11 @@
         "default": {
             "source": {
                 "ref": "HEAD",
-                "commit": "9901eb09e8ddefcf205f60808d08565942484f26",
+                "commit": "b612cf0c6dbd2c9fb6758203bc845de4af92ac70",
                 "providers": {
                     "Providers/ConsoleServiceProvider.php": "1b5022e54266e2eee01169d1edc398a97821befc2054e14fd7ddc9e4f322502b",
                     "Providers/MigrationMetadataServiceProvider.php": "1407d5eed6a1bb67066f131873bd0904d704ad0ba7879385375eb456ba2de0cf",
-                    "Providers/NavigationServiceProvider.php": "7c9aec383c8169a455f5f588a8b384ec2e615a710a26bf4a3ba6dd59da421659"
+                    "Providers/NavigationServiceProvider.php": "eaabe8ea415e1c1581c441b647b6e5f79e4c5433a20c5a9d4ee812fb47d5867c"
                 },
                 "configure": null
             },
@@ -39,6 +39,14 @@
                             "tag": null,
                             "type": "configurator"
                         }
+                    ]
+                ],
+                "assets": [
+                    [
+                        "Filament\\Support\\Assets\\Css",
+                        "menu-items",
+                        "capell-app/navigation",
+                        "<package>/src/Providers/../../resources/css/menu-items.css"
                     ]
                 ],
                 "bindings": {

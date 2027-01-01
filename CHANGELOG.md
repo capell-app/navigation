@@ -4,6 +4,30 @@ All notable changes to `capell-app/navigation` will be documented in this file.
 
 ## Unreleased
 
+- A page without a title is left out of a menu. Its internal name was shown.
+- **Who may put a page into a menu:** everybody who may publish a page, such as an Editor, can now put it into a menu, move it there and take it out again, on the page's **Menus** tab and with **Show in menu** in the New page window. This holds only in the menus of the page's own site. Before, only people who may change menus could. Your roles keep the permissions they have. Authors still change no menu; they now read whom to ask. The **Menus** screen, where the whole menu is rearranged, and a menu that all sites share stay with the people who had them.
+- **Move** takes the page out of a submenu for members only, and what stands under the page still shows only to them. Everybody could read those names before. An entry that has another limit of its own is hidden, as after **Remove**.
+- A page never goes into a submenu that lists its sub-pages by itself: it goes to the end of the level above, with a message. It could end up there when the item beside the chosen place was gone, and the listed sub-pages disappeared.
+- A menu in a second language shows its pages with their names and addresses in that language. It linked to the pages of the first language. A page that is not translated is left out of that menu, with what stands under it, unless its language has a fallback language that has the page. The menu editor marks it **Not in this menu's language**.
+- A menu item with others under it is a link again: its name opens the page, and the arrow beside it opens the list. A screen reader says **More under** and the name. Needs Theme Foundation 1.0.67 or later.
+- An item whose page is in the bin or not live keeps its name in the menu editor and says so.
+- **Add a page** in an empty menu opens the same window as **Add menu item**.
+- Searching for a page finds articles too, and says when what you look for is of another kind.
+- A web address typed without `https://` gets it by itself.
+- Choosing a key that another menu of the site has gives a plain message with a link to that menu.
+- A copied menu that no place uses says so: **Not shown: no place uses this menu**.
+- Needs Core 1.0.101 or later: on an older one, applying a site plan ended in an error.
+- A site copied to start one in another language shows its menus in that language, and the links in them belong to the copied site.
+- Deleting, restoring and permanently deleting several menus at once asks for each menu whether you may. A menu that all sites share is changed only by somebody who looks after every site.
+- Lists, clean-ups and links between tables find their rows through an index. Run the new migration.
+- Applying a changed site spec leaves a menu as it is when somebody changed or removed it since.
+- The switch between light and dark stands in the header, beside the menu button, at every width. It was a row inside the menu.
+- The pages under a menu entry open below it in the menu on a phone. They opened in a loose box under the whole list.
+- An icon stands in front of the word of a menu entry. In the menu on a phone it stood at the far right.
+- A screen reader says which entry of a submenu is the page one is on.
+- The menu can stand behind its button on a wide window too. A theme asks for that when the header has more in it than fits on one line.
+- Saving a menu keeps the stored settings that its form does not show, such as those of another extension. They were lost at the first save.
+- Names are shown exactly as typed in headings, lists and pickers, also when they hold signs such as `<` or `&`.
 - **Build from published pages** puts the pages in the menu in their own order. Before, two pages could come out the wrong way round.
 - Running setup again keeps the menus that are there. It put a link to the home page or the sitemap back that somebody had removed.
 - The menus a page is in have a tab of their own in the page editor, **Menus**, with one line for each menu and the page's place in it. They stood in the sidebar under **In menus**. The tab shows to people who may see menus. With an earlier Capell Admin it is a section of the **Advanced** tab.

@@ -10,18 +10,21 @@ use Capell\Navigation\Actions\AddPageToNavigationAction;
 use Capell\Navigation\Filament\Components\Page\PageMenusSummary;
 use Capell\Navigation\Models\Navigation;
 use Capell\Navigation\Support\NavigationPlaces;
+use Capell\Navigation\Support\PageMenuAccess;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Illuminate\Contracts\Auth\Authenticatable;
-use Illuminate\Support\Facades\Gate;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\ValidationException;
 use Override;
 
 /**
  * "Show in menu" on the New page form: an optional menu of the chosen site that the person
- * may update, and where in it the new page goes. Hidden when there is none.
+ * may put pages into, and where in it the new page goes. Hidden when there is none; a person who may not
+ * put pages into the site's menus reads whom to ask.
  */
 final class NavigationNewPageFormExtender implements NewPageFormExtender
 {
@@ -42,6 +45,9 @@ final class NavigationNewPageFormExtender implements NewPageFormExtender
                 // A place belongs to the menu it was chosen in.
                 ->afterStateUpdated(static fn (Set $set): mixed => $set(self::PLACE_FIELD, NavigationPlaces::END))
                 ->native(false),
+            Text::make(__('capell-navigation::generic.ask_for_menu_new_page'))
+                ->color('gray')
+                ->visible(fn (Get $get): bool => $this->mustAsk($get('site_id'), $get('language_id'))),
             ...PageMenusSummary::placeFields(null, fn (Get $get): ?Navigation => $this->menu($get(self::FIELD), $get('site_id'), $get('language_id')), self::PLACE_FIELD),
         ];
     }
@@ -82,7 +88,7 @@ final class NavigationNewPageFormExtender implements NewPageFormExtender
 
     /**
      * Menus of the site, in the chosen language or shared by every language, that the
-     * signed-in person may update.
+     * signed-in person may put a new page into.
      *
      * @return array<int, string>
      */
@@ -94,15 +100,29 @@ final class NavigationNewPageFormExtender implements NewPageFormExtender
             return [];
         }
 
+        return $this->menusOf($siteId, $languageId)
+            ->filter(fn (Navigation $menu): bool => PageMenuAccess::allowsNewPage(auth()->user(), $menu))
+            ->mapWithKeys(fn (Navigation $menu): array => [$menu->id => (string) ($menu->name ?: $menu->key)])
+            ->all();
+    }
+
+    /** The site has menus, and the person may put a page into none of them. */
+    private function mustAsk(mixed $siteId, mixed $languageId): bool
+    {
+        $siteId = filter_var($siteId, FILTER_VALIDATE_INT);
+
+        return $siteId !== false && $this->menuOptions($siteId, $languageId) === [] && $this->menusOf($siteId, $languageId)->isNotEmpty();
+    }
+
+    /** @return Collection<int, Navigation> */
+    private function menusOf(int $siteId, mixed $languageId): Collection
+    {
         $languageId = filter_var($languageId, FILTER_VALIDATE_INT);
 
         return Navigation::query()
             ->where('site_id', $siteId)
             ->when($languageId !== false, fn ($query) => $query->where(fn ($query) => $query->where('language_id', $languageId)->orWhereNull('language_id')))
             ->orderBy('name')
-            ->get()
-            ->filter(fn (Navigation $menu): bool => Gate::allows('update', $menu))
-            ->mapWithKeys(fn (Navigation $menu): array => [$menu->id => (string) ($menu->name ?: $menu->key)])
-            ->all();
+            ->get();
     }
 }

@@ -8,6 +8,7 @@ use Capell\Core\Models\Language;
 use Capell\Core\Models\Page;
 use Capell\Core\Models\Site;
 use Capell\Core\Support\SiteSpec\SiteSpecApplierRegistry;
+use Capell\Core\Support\SiteSpec\SiteSpecWrites;
 use Capell\Navigation\Actions\ApplyNavigationSiteSpecAction;
 use Capell\Navigation\Enums\NavigationItemType;
 use Capell\Navigation\Models\Navigation;
@@ -59,7 +60,35 @@ it('applies ordered page references and replaces the same site navigation idempo
         ->and($items->pluck('data.pageable_type')->all())->toBe([$about->getMorphClass(), $home->getMorphClass()]);
 });
 
-it('leaves a menu somebody has saved alone when the SiteSpec only makes drafts', function (string $visibility, bool $saved, bool $replaced): void {
+it('keeps a menu somebody changed or removed since a SiteSpec wrote it, and updates one nobody touched', function (string $change, string $name): void {
+    $language = Language::factory()->create(['code' => 'en']);
+    $site = Site::factory()->language($language)->withTranslations()->create();
+    $about = Page::factory()->site($site)->withTranslations(collect([$language]))->create(['name' => 'About']);
+    $spec = static fn (string $name): CapellSiteSpecData => CapellSiteSpecData::from([
+        'site' => ['name' => 'Harbour Books'],
+        'theme' => ['key' => 'default'],
+        'pages' => [],
+        'navigations' => [['key' => 'main', 'name' => $name, 'pageSlugs' => ['about']]],
+    ]);
+    ApplyNavigationSiteSpecAction::run($spec('First'), $site, ['about' => $about]);
+    $menu = Navigation::query()->whereBelongsTo($site)->where('key', 'main')->sole();
+
+    match ($change) {
+        'changed' => $menu->update(['name' => 'Our menu']),
+        'removed' => $menu->delete(),
+        default => null,
+    };
+
+    ApplyNavigationSiteSpecAction::run($spec('Second'), $site, ['about' => $about]);
+
+    expect((string) Navigation::query()->whereBelongsTo($site)->where('key', 'main')->first()?->name)->toBe($name);
+})->with([
+    'changed' => ['changed', 'Our menu'],
+    'removed' => ['removed', ''],
+    'untouched' => ['untouched', 'Second'],
+]);
+
+it('leaves a menu somebody has saved alone, unless a public import is told to write over it', function (string $visibility, bool $saved, bool $replaced, bool $overChanges = false): void {
     $language = Language::factory()->create(['code' => 'en']);
     $site = Site::factory()->language($language)->withTranslations()->create();
     $about = Page::factory()->site($site)->withTranslations(collect([$language]))->create(['name' => 'About']);
@@ -73,12 +102,15 @@ it('leaves a menu somebody has saved alone when the SiteSpec only makes drafts',
         'navigations' => [['key' => 'main', 'name' => 'Primary navigation', 'pageSlugs' => ['about']]],
     ]);
 
-    ApplyNavigationSiteSpecAction::run($spec, $site, ['about' => $about]);
+    $apply = static fn () => ApplyNavigationSiteSpecAction::run($spec, $site, ['about' => $about]);
+    $overChanges ? SiteSpecWrites::overChanges($apply) : $apply();
 
     expect($menu->refresh()->name)->toBe($replaced ? 'Primary navigation' : 'Our menu')
         ->and($menu->items)->toHaveCount($replaced ? 1 : 0);
 })->with([
     'a saved menu, drafts' => ['private', true, false],
     'the menu the install made, drafts' => ['private', false, true],
-    'a saved menu, a public import' => ['public', true, true],
+    'a saved menu, a public import' => ['public', true, false],
+    'a saved menu, a public import that writes over changes' => ['public', true, true, true],
+    'a saved menu, drafts that write over changes' => ['private', true, false, true],
 ]);

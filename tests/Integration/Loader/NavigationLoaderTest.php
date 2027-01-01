@@ -8,7 +8,7 @@ use Capell\Navigation\Enums\NavigationHandle;
 use Capell\Navigation\Models\Navigation;
 use Capell\Navigation\Support\Loader\NavigationLoader;
 
-it('loads navigation by key for a site', function (): void {
+it('finds no menu for a site that has none', function (): void {
     $site = Site::factory()->withTranslations()->create();
     Page::factory()->site($site)->home()->withTranslations(slug: '/')->create();
 

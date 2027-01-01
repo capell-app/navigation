@@ -85,7 +85,7 @@ it('shows each editor row with its label and where it leads, including nested it
         ->assertSee('Company')
         ->assertSee('About us')
         ->assertSee('Contact')
-        ->assertSee('Contact · Link: /contact')
+        ->assertSeeInOrder(['Contact', 'Link: /contact'])
         ->assertSee('https://status.example.com');
 });
 

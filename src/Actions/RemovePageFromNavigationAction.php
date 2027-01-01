@@ -7,10 +7,10 @@ namespace Capell\Navigation\Actions;
 use Capell\Core\Contracts\Pageable;
 use Capell\Navigation\Models\Navigation;
 use Capell\Navigation\Support\NavigationPlaces;
+use Capell\Navigation\Support\PageMenuAccess;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
 use Lorisleiva\Actions\Concerns\AsFake;
 use Lorisleiva\Actions\Concerns\AsObject;
 use Spatie\LaravelData\DataCollection;
@@ -28,12 +28,12 @@ class RemovePageFromNavigationAction
 
     /**
      * Pass the person asking as $actor when a person, not the system, takes the page out: it then happens only
-     * when they may update that menu.
+     * when they may change that menu from this page.
      */
     public function handle(Pageable $page, Navigation $navigation, ?Authenticatable $actor = null): void
     {
         throw_if(
-            $actor instanceof Authenticatable && ! Gate::forUser($actor)->allows('update', $navigation),
+            $actor instanceof Authenticatable && ! PageMenuAccess::allows($actor, $navigation, $page),
             AuthorizationException::class,
         );
 

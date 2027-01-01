@@ -45,12 +45,13 @@ class NavigationItemData extends Data
      */
     private static function mapPages(iterable $pages): Collection
     {
-        return collect($pages)->map(function (Pageable $page): self {
+        // The name of a page is for the people who edit the site, so a page without a title in this language is left out.
+        return collect($pages)->filter(static fn (Pageable $page): bool => filled($page->translation?->label))->map(function (Pageable $page): self {
             $translation = $page->translation;
             $pageUrl = $page->pageUrl;
 
             return new NavigationItemData(
-                label: $translation->label ?? $page->name,
+                label: (string) $translation?->label,
                 type: NavigationItemType::Page,
                 data: [
                     'url' => $pageUrl->full_url ?? '#',

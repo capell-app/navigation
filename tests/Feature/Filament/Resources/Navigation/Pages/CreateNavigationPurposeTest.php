@@ -10,6 +10,7 @@ use Capell\Core\Models\Site;
 use Capell\Navigation\Enums\NavigationHandle;
 use Capell\Navigation\Enums\NavigationItemType;
 use Capell\Navigation\Enums\NavigationPurpose;
+use Capell\Navigation\Filament\Resources\Navigations\NavigationResource;
 use Capell\Navigation\Filament\Resources\Navigations\Pages\CreateNavigation;
 use Capell\Navigation\Models\Navigation;
 use Capell\Navigation\Support\Registry\NavigationHandleRegistry;
@@ -212,7 +213,7 @@ it('rejects a navigation site outside the actor assignment', function (): void {
 });
 
 it('reveals the key and reports the collision when the derived key is taken', function (): void {
-    Navigation::factory()->create([
+    $menu = Navigation::factory()->create([
         'key' => NavigationHandle::Main->value,
         'site_id' => $this->site->getKey(),
         'language_id' => $this->language->getKey(),
@@ -223,21 +224,19 @@ it('reveals the key and reports the collision when the derived key is taken', fu
         ->fillForm(['purpose' => NavigationPurpose::Main->value])
         ->assertFormFieldVisible('key')
         ->call('create')
-        ->assertHasFormErrors(['key' => 'unique']);
+        ->assertHasFormErrors(['key' => 'unique'])
+        ->assertSee(__('capell-navigation::generic.key_taken_main', ['language' => $this->language->name]))
+        ->assertSeeHtml('href="' . NavigationResource::getUrl('edit', ['record' => $menu]) . '"');
 });
 
-it('offers a page start that produces an ordinary editable item', function (): void {
-    $component = livewire(CreateNavigation::class)
+it('opens the window for a menu item from the first button of an empty menu, and adds nothing by itself', function (): void {
+    livewire(CreateNavigation::class)
         ->assertSuccessful()
         ->assertSeeText(__('capell-navigation::generic.starter_empty_heading'))
-        ->callAction(TestAction::make('start_with_page')->schemaComponent('starterActions'));
-
-    $items = $component->get('data.items');
-
-    expect($items)->toHaveCount(1)
-        ->and(reset($items)['type'])->toBe(NavigationItemType::Page->value);
-
-    $component->assertDontSeeText(__('capell-navigation::generic.starter_empty_heading'));
+        ->mountAction(TestAction::make('start_with_page')->schemaComponent('starterActions'))
+        ->assertActionMounted(TestAction::make('add')->schemaComponent('items'))
+        ->assertSchemaComponentExists('navigationTypeFields', 'mountedActionSchema0')
+        ->assertSet('data.items', []);
 });
 
 it('offers a custom link start that produces an ordinary editable item', function (): void {

@@ -114,28 +114,6 @@ enum HeaderNavigationBreakpoint: string
         };
     }
 
-    public function darkModeWrapperClasses(): string
-    {
-        return match ($this) {
-            self::Lg => 'grid grid-cols-2 items-center justify-between gap-x-2 border-t border-gray-100 p-4 lg:mt-0 lg:ml-auto lg:flex lg:h-auto lg:gap-x-3 lg:divide-none lg:border-0 lg:px-0 lg:py-2 dark:border-gray-700', self::Xl => 'grid grid-cols-2 items-center justify-between gap-x-2 border-t border-gray-100 p-4 xl:mt-0 xl:ml-auto xl:flex xl:h-auto xl:gap-x-3 xl:divide-none xl:border-0 xl:px-0 xl:py-2 dark:border-gray-700'
-        };
-    }
-
-    public function darkModeButtonClasses(): string
-    {
-        return match ($this) {
-            self::Lg => 'hover:text-primary flex h-auto w-full cursor-pointer justify-between rounded-lg border border-gray-100 px-3 py-3 lg:h-10 lg:w-10 lg:items-center lg:justify-center lg:rounded-full lg:p-0 dark:border-gray-600', self::Xl => 'hover:text-primary flex h-auto w-full cursor-pointer justify-between rounded-lg border border-gray-100 px-3 py-3 xl:h-10 xl:w-10 xl:items-center xl:justify-center xl:rounded-full xl:p-0 dark:border-gray-600'
-        };
-    }
-
-    /** Centres the icon in the round desktop button; the mobile row keeps it at the end. */
-    public function darkModeIconClasses(): string
-    {
-        return match ($this) {
-            self::Lg => 'ms-auto lg:ms-0', self::Xl => 'ms-auto xl:ms-0'
-        };
-    }
-
     public function mobileOnlyClass(): string
     {
         return match ($this) {

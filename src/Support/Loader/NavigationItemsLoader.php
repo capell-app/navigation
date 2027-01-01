@@ -245,7 +245,12 @@ class NavigationItemsLoader
                 }
 
                 if (blank($item->label)) {
-                    $menuItem['label'] = $page->translation->label ?? $page->name;
+                    // The name of a page is for the people who edit the site. Without a title in this language it is not in the menu.
+                    if (blank($page->translation?->label)) {
+                        return;
+                    }
+
+                    $menuItem['label'] = $page->translation->label;
                 }
 
                 /** @var PageUrl|null $pageUrl */
@@ -384,7 +389,7 @@ class NavigationItemsLoader
             }
 
             /** @var class-string<Model&Pageable<Model>> $modelClass */
-            $pages = ResolvePublicNavigationPagesAction::run($modelClass, array_values($pageableIds), $this->site->id);
+            $pages = ResolvePublicNavigationPagesAction::run($modelClass, array_values($pageableIds), $this->site->id, $this->language);
             $siteDomainsByScope = $this->siteDomainsByScope($pages);
 
             /** @var array<string, Model&Pageable<Model>> $cachedPages */
@@ -485,7 +490,6 @@ class NavigationItemsLoader
             language: $this->language,
             site: $this->site,
             ordering: PageOrderEnum::Default,
-            optionalLanguage: true,
             cacheKeySuffix: 'parents-' . hash('xxh128', implode(',', $parentIds)),
             morphModel: $pageableType,
             modifyQuery: function (BuilderContract $query) use ($parentIds): void {

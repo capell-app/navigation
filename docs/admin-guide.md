@@ -17,9 +17,11 @@ This guide is for editors who build site menus and owners deciding how menus are
 ### How to reorder and nest links
 
 1. Open the menu in the editor.
-2. Drag a link by its handle, or use its **Move up** and **Move down** buttons.
-3. To nest a link under the one above it, drag it across or choose **Indent**. **Dedent** moves it back.
-4. Save the menu.
+2. Click a link's name, or **Edit**, to change it. Everything else is in the three-dot menu beside it.
+3. Drag a link by its handle, or use **Move up** and **Move down** in that menu.
+4. To nest a link under the one above it, drag it across or choose **Make it a sub-item**. **Move out one level** moves it back.
+5. **Remove** takes a link, and any links under it, out of the menu.
+6. Save the menu. Leaving without saving asks first.
 
 ### How to make a dropdown or mega menu
 
@@ -45,7 +47,7 @@ This guide is for editors who build site menus and owners deciding how menus are
 ### How to see which menus contain a page
 
 1. Open the page.
-2. Below the page's content, open the **Menus** tab. It has one line for each menu the page is in, with its place, such as “Main menu, under Services”, or says it is in none. The tab shows to people who may see menus.
+2. Below the page's content, open the **Menus** tab. It has one line for each menu the page is in, with its place, such as “Main menu, under Services”, or says it is in none. An Author, who may not publish, reads here whom to ask instead.
 3. Choose **Add to menu**. If there is more than one menu, choose which. Under **Where**, choose the start, the end, or a place after or inside an item. The line below shows the result. The other items keep their order.
 4. Choose **Move** beside a menu to give the page another place in it. It opens on the place the page has now.
 5. Choose **Remove** beside a menu to take the page out of it. The page itself stays. If other items stand under it, the question says how many. They move up to its place, and only the people who could see them there still see them.
@@ -54,6 +56,8 @@ This guide is for editors who build site menus and owners deciding how menus are
 A menu kept in several languages changes in each of them, at the matching item. If an item you chose is no longer there, the page goes to the end of that level and a message says so.
 
 When you create a page, **Show in menu** asks **Where** in the same way.
+
+Whoever may publish the page, such as an Editor, can do all of this in the menus of the page's own site. Opening a menu and rearranging the whole of it needs the permission to change menus, which an Administrator has.
 
 If a menu changes while you have it open in the menu editor, for example because somebody adds a page to it, saving tells you first. Your changes stay in the form. Choose **Reload** to see the newer menu, or save again to replace it with yours.
 
@@ -81,8 +85,8 @@ If a menu changes while you have it open in the menu editor, for example because
 
 | Role       | First useful screen                                            |
 | ---------- | -------------------------------------------------------------- |
-| Editor     | The menu editor: add, nest, and reorder links                  |
-| Site owner | **Menus**: review each menu's site, language, and rendered key |
+| Editor     | The page's **Menus** tab: put a page into a menu or move it    |
+| Site owner | **Menus**: arrange each menu, and review its site and language |
 
 ## Troubleshooting for editors
 

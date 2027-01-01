@@ -18,7 +18,9 @@ use Capell\Admin\Filament\Concerns\HasConfigurator;
 use Capell\Admin\Filament\Livewire\PublishStatusPanel;
 use Capell\Core\Contracts\Pageable;
 use Capell\Core\Enums\PageVariationEnum;
+use Capell\Core\Enums\PublishVisibilityStateEnum;
 use Capell\Core\Models\Blueprint;
+use Capell\Core\Models\Contracts\Publishable;
 use Capell\Core\Models\Language;
 use Capell\Core\Models\Page;
 use Capell\Core\Models\Site;
@@ -38,9 +40,12 @@ use Capell\Navigation\Enums\NavigationItemTarget;
 use Capell\Navigation\Enums\NavigationItemType;
 use Capell\Navigation\Enums\NavigationItemVisibility;
 use Capell\Navigation\Enums\NavigationPurpose;
+use Capell\Navigation\Filament\Components\Forms\Navigation\MenuItemList;
 use Capell\Navigation\Filament\Components\Forms\Navigation\PageItemTypes;
 use Capell\Navigation\Filament\Components\Forms\Navigation\TypeSelect;
+use Capell\Navigation\Filament\Resources\Navigations\NavigationResource;
 use Capell\Navigation\Models\Navigation;
+use Capell\Navigation\Support\PageInLanguage;
 use Capell\Navigation\Support\Registry\NavigationHandleRegistry;
 use Capell\Navigation\Support\SafeUrl;
 use Closure;
@@ -76,6 +81,9 @@ use Illuminate\Contracts\View\View as ViewContract;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema as DatabaseSchema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Unique;
@@ -171,6 +179,7 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
                             SchemaActions::make([
                                 Action::make('check_saved_items')
                                     ->label(__('capell-navigation::generic.saved_items_check'))
+                                    ->color('gray')
                                     ->modalHeading(__('capell-navigation::generic.saved_items_check'))
                                     ->modalDescription(__('capell-navigation::generic.saved_items_scope'))
                                     ->authorize('update')
@@ -235,21 +244,20 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
                     Action::make('start_with_page')
                         ->label(__('capell-navigation::generic.starter_with_page'))
                         ->icon(Heroicon::OutlinedDocumentText)
-                        ->action(fn (Get $get, Set $set): null => $this->applyBlankStarter(
-                            $set,
-                            NavigationItemType::Page,
-                            $get('site_id'),
-                        )),
+                        // The same window as "Add menu item": a row without a page helps nobody.
+                        ->action(function (Action $action, LivewireComponent $livewire): void {
+                            $list = $this->menuItemListBeside($action);
+
+                            if ($list instanceof MenuItemList && method_exists($livewire, 'replaceMountedAction')) {
+                                $livewire->replaceMountedAction('add', ['statePath' => $list->getStatePath()], ['schemaComponent' => $list->getKey()]);
+                            }
+                        }),
 
                     Action::make('start_with_link')
                         ->label(__('capell-navigation::generic.starter_with_link'))
                         ->icon(Heroicon::OutlinedLink)
                         ->color('gray')
-                        ->action(fn (Set $set): null => $this->applyBlankStarter(
-                            $set,
-                            NavigationItemType::Link,
-                            null,
-                        )),
+                        ->action(fn (Set $set): null => $this->applyBlankLinkStarter($set)),
 
                     Action::make('start_from_published_pages')
                         ->label(__('capell-navigation::generic.starter_from_pages'))
@@ -261,9 +269,9 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
             ]);
     }
 
-    protected function applyBlankStarter(Set $set, NavigationItemType $type, mixed $siteId): null
+    protected function applyBlankLinkStarter(Set $set): null
     {
-        $set('items', $this->blankStarterItems($type, $siteId));
+        $set('items', $this->blankLinkItems());
 
         return null;
     }
@@ -489,31 +497,34 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
                         );
                 },
             )
+            // The message holds a link. Everything else in it is escaped.
+            ->allowHtmlValidationMessages()
+            ->validationMessages(['unique' => fn (Get $get): string => $this->keyTakenMessage($get)])
             ->label(__('capell-admin::table.key'))
             ->helperText(__('capell-navigation::generic.key_info'));
     }
 
-    protected function getNavigationItemsField(string $navigationFieldsKey = 'navigationTypeFields'): AdjacencyList
+    protected function getNavigationItemsField(string $navigationFieldsKey = 'navigationTypeFields'): MenuItemList
     {
-        return AdjacencyList::make('items')
+        return MenuItemList::make('items')
             ->label(__('capell-admin::form.navigation_items'))
             ->hiddenLabel()
-            // The rows are drawn by the list's own package. A long link has no space to break at.
-            ->extraFieldWrapperAttributes(['style' => 'overflow-wrap: anywhere'])
             ->labelKey('label')
             ->columnSpanFull()
             ->childrenKey('children')
             ->rulers()
             ->collapsible()
             ->itemLabel($this->getItemRowLabel(...))
-            ->itemUrl($this->getItemUrl(...))
+            ->itemAddress($this->getItemRowAddress(...))
+            // A click on the name opens the item. A link there left the editor, and with it anything not yet saved.
+            ->itemAction('edit')
             ->addAction(
                 fn (Action $action): Action => $this->itemModal($action)
                     ->label(__('capell-navigation::generic.item_add'))
                     ->modalHeading(__('capell-navigation::generic.item_add'))
                     ->modalSubmitActionLabel(__('capell-navigation::generic.item_add_submit'))
                     ->icon('heroicon-o-plus')
-                    ->color('primary'),
+                    ->color('gray'),
             )
             ->addChildAction(
                 fn (Action $action): Action => $this->itemModal($action)
@@ -661,7 +672,7 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
             ->allowHtml(false)
             ->live()
             ->options(fn (Select $component, Get $get): array => $pages->options($this->itemKind($get('pageable_type')), $component->getOptionsLimit()))
-            ->getSearchResultsUsing(fn (Select $component, Get $get, string $search): array => $pages->options(
+            ->getSearchResultsUsing(fn (Select $component, Get $get, string $search): array => $pages->search(
                 $this->itemKind($get('pageable_type')),
                 $component->getOptionsLimit(),
                 $search,
@@ -669,6 +680,15 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
             ->getOptionLabelUsing(fn (Get $get, mixed $value): ?string => $pages->label($this->itemKind($get('pageable_type')), $value))
             ->afterStateUpdated(function (mixed $state, mixed $old, Get $get, Set $set) use ($pages): void {
                 $kind = $this->itemKind($get('pageable_type'));
+                $found = PageItemTypes::foundInOtherKind($state);
+
+                // The search also finds articles and the like. The item then becomes one of those.
+                if ($found !== null) {
+                    [$otherKind, $state] = $found;
+                    $set('pageable_type', $otherKind);
+                    $set('pageable_id', $state);
+                }
+
                 $label = $get('../label');
 
                 // A name that only repeats the page before is not one somebody typed.
@@ -676,7 +696,7 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
                     $set('../label', null);
                 }
 
-                $set('site_id', $this->stateId($pages->find($kind, $state)?->getAttribute('site_id')) ?? $get('site_id'));
+                $set('site_id', $this->stateId($pages->find($found[0] ?? $kind, $state)?->getAttribute('site_id')) ?? $get('site_id'));
             })
             ->hintAction(
                 Action::make('typeAddress')
@@ -699,11 +719,12 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
             ->required()
             ->rules([
                 fn (): Closure => function (string $attribute, mixed $value, Closure $fail): void {
-                    if (! is_string($value) || ! $this->isSafeNavigationUrl($value)) {
+                    if (! is_string($value) || ! $this->isSafeNavigationUrl(SafeUrl::complete($value))) {
                         $fail(__('validation.url'));
                     }
                 },
             ])
+            ->dehydrateStateUsing(fn (mixed $state): mixed => is_string($state) ? SafeUrl::complete($state) : $state)
             ->hintAction(
                 Action::make('choosePage')
                     ->label(__('capell-navigation::generic.item_choose_page'))
@@ -806,11 +827,12 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
                 ->visible(fn (Get $get): bool => $this->isSetting($get('dropdown_layout'), NavigationDropdownLayout::Mega))
                 ->rules([
                     fn (): Closure => function (string $attribute, mixed $value, Closure $fail): void {
-                        if ($value !== null && $value !== '' && (! is_string($value) || ! $this->isSafeNavigationUrl($value))) {
+                        if ($value !== null && $value !== '' && (! is_string($value) || ! $this->isSafeNavigationUrl(SafeUrl::complete($value)))) {
                             $fail(__('validation.url'));
                         }
                     },
-                ]),
+                ])
+                ->dehydrateStateUsing(fn (mixed $state): mixed => is_string($state) ? SafeUrl::complete($state) : $state),
             Group::make()
                 ->dense()
                 ->schema([
@@ -860,22 +882,26 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
     protected function getItemRowLabel(array $item, Get $get, array &$pageCache = []): string
     {
         $siteId = $get('../../site_id') ?? $get('site_id');
-        $label = $this->getItemLabel($item, $pageCache, is_numeric($siteId) ? (int) $siteId : null)
+
+        return $this->getItemLabel($item, $pageCache, is_numeric($siteId) ? (int) $siteId : null)
             ?? __('capell-admin::generic.unknown');
-        $target = $this->getItemTargetPreview($item, $get, $pageCache);
+    }
 
-        if (blank($target)) {
-            return $label;
-        }
+    /**
+     * @param  array<array-key, mixed>  $item
+     */
+    protected function getItemRowAddress(array $item, Get $get): ?string
+    {
+        $pageCache = [];
 
-        return __('capell-navigation::navigation.item_target.row', ['label' => $label, 'target' => $target]);
+        return $this->getItemTargetPreview($item, $get, $pageCache);
     }
 
     /**
      * Where an item leads, for the editor row: "Page: /about", "Link: /contact", "Heading".
      *
      * @param  array<array-key, mixed>  $item
-     * @param  array<array-key, mixed>  $pageCache
+     * @param  array<string, Pageable|null>  $pageCache
      */
     protected function getItemTargetPreview(array $item, Get $get, array &$pageCache = []): ?string
     {
@@ -888,6 +914,14 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
 
         $url = $this->getItemUrl($item, $get, $pageCache);
 
+        if ($navigationItem->type === NavigationItemType::Page) {
+            $notShown = $this->whyVisitorsMissPage($navigationItem->data, $get, $pageCache);
+
+            if ($notShown !== null) {
+                return __('capell-navigation::navigation.item_target.' . $notShown, ['type' => $typeLabel]);
+            }
+        }
+
         if (! is_string($url) || $url === '') {
             return $navigationItem->type === NavigationItemType::Page
                 ? __('capell-navigation::navigation.item_target.page_missing', ['type' => $typeLabel])
@@ -896,7 +930,8 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
 
         if ($navigationItem->type === NavigationItemType::Page) {
             $path = parse_url($url, PHP_URL_PATH);
-            $url = is_string($path) && $path !== '' ? $path : $url;
+            // The home page's address has no path of its own.
+            $url = is_string($path) && $path !== '' ? $path : '/';
         }
 
         return __('capell-navigation::navigation.item_target.preview', ['type' => $typeLabel, 'target' => $url]);
@@ -904,7 +939,7 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
 
     /**
      * @param  array<array-key, mixed>  $item
-     * @param  array<array-key, mixed>  $pageCache
+     * @param  array<string, Pageable|null>  $pageCache
      */
     protected function getItemUrl(array $item, Get $get, array &$pageCache = []): ?string
     {
@@ -914,7 +949,7 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
 
         switch ($navigationItem->type) {
             case NavigationItemType::Page:
-                $languageId = $get('language_id');
+                $languageId = $this->stateId($get('language_id'));
                 $siteId = $get('../../site_id') ?? $get('site_id');
 
                 if (! is_numeric($siteId)) {
@@ -947,6 +982,28 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
     protected function getLanguageById(?int $languageId, int $siteId): ?Language
     {
         return CapellCoreHelper::getLanguageByIdOrSite($languageId, $siteId);
+    }
+
+    /**
+     * The words for a page that is there but that visitors do not get from this menu, or null when they do.
+     *
+     * @param  array<array-key, mixed>  $data
+     * @param  array<string, Pageable|null>  $pageCache
+     */
+    private function whyVisitorsMissPage(array $data, Get $get, array &$pageCache): ?string
+    {
+        $siteId = $this->stateId($get('../../site_id') ?? $get('site_id'));
+        $menuLanguageId = $this->stateId($get('language_id'));
+        $language = $siteId === null ? null : $this->getLanguageById($menuLanguageId, $siteId);
+        $page = $this->getCachedPageItem($data, $pageCache, true, $language?->id, $siteId);
+
+        return match (true) {
+            ! $page instanceof Pageable => null,
+            method_exists($page, 'trashed') && $page->trashed() => 'page_in_bin',
+            $page instanceof Publishable && $page->publishVisibilityState() !== PublishVisibilityStateEnum::published => 'page_not_live',
+            $menuLanguageId !== null && $page->translation === null => 'page_not_in_language',
+            default => null,
+        };
     }
 
     private function uniqueRuleValue(mixed $value): int|string|null
@@ -1056,16 +1113,16 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
             $query->where('site_id', $siteId);
         }
 
-        if ($withUrl && $languageId !== null) {
-            $page = $query->with([
-                'pageUrl.siteDomain' => fn (BuilderContract $query): BuilderContract => $query->orderByRaw(
-                    'CASE WHEN language_id = ? THEN 0 ELSE 1 END',
-                    [$languageId],
-                ),
-            ])
-                ->find($pageId);
-        } else {
-            $page = $query->find($pageId);
+        // A page in the bin keeps its name in the list, so that you can tell which one it was.
+        if (in_array(SoftDeletes::class, class_uses_recursive($model), true)) {
+            $query->withoutGlobalScope(SoftDeletingScope::class);
+        }
+
+        $page = $query->find($pageId);
+        $language = $withUrl && $languageId !== null ? Language::query()->find($languageId) : null;
+
+        if ($page instanceof Pageable && $language instanceof Language) {
+            PageInLanguage::apply($page->load(['translations', 'pageUrls.siteDomain']), $language);
         }
 
         if (! $page instanceof Pageable) {
@@ -1128,10 +1185,34 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
 
     private function keyConflictExists(Get $get): bool
     {
+        return $this->menuWithKey($get) instanceof Navigation;
+    }
+
+    /** Which menu is there already, in words, with a link for those who may change it. */
+    private function keyTakenMessage(Get $get): string
+    {
+        $menu = $this->menuWithKey($get);
+
+        if (! $menu instanceof Navigation) {
+            return e(__('validation.unique', ['attribute' => __('capell-admin::table.key')]));
+        }
+
+        $message = e(__('capell-navigation::generic.' . ($menu->key === NavigationHandle::Main->value ? 'key_taken_main' : 'key_taken'), [
+            'key' => $menu->key,
+            'language' => $menu->language->name ?? __('capell-navigation::generic.key_taken_all_languages'),
+        ]));
+
+        return Gate::allows('update', $menu)
+            ? sprintf('%s <a href="%s" class="underline">%s</a>', $message, e(NavigationResource::getUrl('edit', ['record' => $menu])), e(__('capell-navigation::generic.key_taken_open')))
+            : $message;
+    }
+
+    private function menuWithKey(Get $get): ?Navigation
+    {
         $key = $get('key');
 
         if (! is_string($key) || trim($key) === '') {
-            return false;
+            return null;
         }
 
         $siteId = $this->stateId($get('site_id'));
@@ -1145,23 +1226,18 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
                 fn (Builder $query): Builder => $query->where('language_id', $languageId),
                 fn (Builder $query): Builder => $query->whereNull('language_id'),
             )
-            ->exists();
+            ->first();
     }
 
     /**
      * What a new menu is most likely for: the first built-in menu the site does not have yet,
-     * or a custom one when it has them all. A copy keeps the purpose of the menu it is made from.
+     * or a custom one when it has them all.
      */
     private function startingPurpose(Schema $configurator): NavigationPurpose
     {
+        // A copy gets a key of its own, such as "main-2", which only a custom menu has.
         if ($configurator->getOperation() === 'replicate') {
-            $record = $configurator->getRecord();
-            $rawState = $configurator->getRawState();
-            $state = $rawState instanceof Arrayable ? $rawState->toArray() : $rawState;
-
-            return NavigationPurpose::fromKey($record instanceof Navigation
-                ? $record->key
-                : (is_array($state) && is_string($state['key'] ?? null) ? $state['key'] : null));
+            return NavigationPurpose::Custom;
         }
 
         $siteId = $this->creationSiteId($configurator->getLivewire());
@@ -1277,21 +1353,27 @@ class DefaultNavigationConfigurator implements ConfiguratorInterface
      *
      * @return array<string, array<string, mixed>>
      */
-    private function blankStarterItems(NavigationItemType $type, mixed $siteId): array
+    private function blankLinkItems(): array
     {
-        $data = $type === NavigationItemType::Page
-            ? array_filter(['site_id' => $this->stateId($siteId)], fn (mixed $value): bool => $value !== null)
-            : ['url' => null];
-
         return [
             (string) Str::uuid() => [
                 'label' => null,
-                'type' => $type->value,
-                'data' => $data,
+                'type' => NavigationItemType::Link->value,
+                'data' => ['url' => null],
                 'children' => [],
                 'is_visible' => true,
             ],
         ];
+    }
+
+    private function menuItemListBeside(Action $action): ?MenuItemList
+    {
+        $starter = $action->getSchemaComponent()?->getKey();
+        $list = is_string($starter)
+            ? $action->getSchemaComponent()?->getRootContainer()->getComponent(Str::beforeLast($starter, 'starterActions') . 'items', isAbsoluteKey: true)
+            : null;
+
+        return $list instanceof MenuItemList ? $list : null;
     }
 
     private function isSafeNavigationUrl(string $url): bool

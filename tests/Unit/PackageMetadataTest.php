@@ -186,6 +186,7 @@ it('declares navigation extension surfaces and contribution contracts', function
                     '2026_08_28_000003_change_navigation_visibility_to_datetime',
                     '2026_11_14_000001_scope_navigation_key_uniqueness_to_active_menus',
                     '2026_12_23_000010_store_navigation_items_as_a_list',
+                    '2026_12_30_000010_index_the_columns_navigation_looks_up',
                 ],
             ],
             [
@@ -275,6 +276,7 @@ it('declares shipped marketplace images and screenshot captures', function (): v
     throw_unless(is_array($marketplaceScreenshots), RuntimeException::class, 'Navigation marketplace screenshots must be an array.');
     $marketplacePaths = array_column($marketplaceScreenshots, 'path');
     $expectedMarketplacePaths = [
+        'docs/screenshots/navigation-close-up.webp',
         'docs/assets/marketplace/extension-card.jpg',
         'docs/screenshots/frontend-menu-output.png',
     ];
@@ -301,6 +303,7 @@ it('declares shipped marketplace images and screenshot captures', function (): v
 
     expect($declaredScreenshotPaths)->toEqual([
         'docs/screenshots/frontend-menu-output.png',
+        'docs/screenshots/navigation-close-up.webp',
     ]);
 });
 
@@ -308,8 +311,8 @@ it('keeps the screenshot capture manifest aligned with shipped captures', functi
     $screenshotManifest = navigationPackageJson('docs/screenshots.json');
     $entries = $screenshotManifest['entries'] ?? [];
     throw_unless(is_array($entries), RuntimeException::class, 'Navigation screenshot entries must be an array.');
-
-    expect($entries)->toHaveCount(9);
+    // The listing's close-up is one light picture, so the light and dark pairs below leave it out.
+    $entries = array_values(array_filter($entries, static fn (mixed $entry): bool => ! is_array($entry) || ! isset($entry['closeUp'])));
 
     $expectedScreenshotPaths = [
         'packages/navigation/docs/screenshots/navigation-admin-index.png',

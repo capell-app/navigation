@@ -9,9 +9,12 @@ use Capell\Core\Data\PageVariationData;
 use Capell\Core\Enums\PublishVisibilityStateEnum;
 use Capell\Core\Facades\CapellCore;
 use Capell\Core\Models\Contracts\Publishable;
+use Capell\Core\Models\Language;
 use Capell\Core\Support\Permissions\SiteAccess;
+use Capell\Navigation\Support\PageInLanguage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Lang;
 
 /**
  * The pages a menu item can point to, each offered by its name, its address and whether it is
@@ -19,6 +22,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 final readonly class PageItemTypes
 {
+    private const string KindSeparator = ':';
+
     public function __construct(
         private ?int $siteId = null,
         private ?int $languageId = null,
@@ -31,9 +36,25 @@ final readonly class PageItemTypes
     {
         return collect(CapellCore::getPageVariations())
             ->mapWithKeys(fn (PageVariationData $page): array => [
-                $page->name => (string) str($page->name)->replace(['_', '-'], ' ')->ucfirst(),
+                $page->name => self::kindName($page->name),
             ])
             ->all();
+    }
+
+    /**
+     * The kind and the id of something the search found outside the chosen kind.
+     *
+     * @return array{string, int}|null
+     */
+    public static function foundInOtherKind(mixed $value): ?array
+    {
+        if (! is_string($value) || ! str_contains($value, self::KindSeparator)) {
+            return null;
+        }
+
+        [$kind, $id] = explode(self::KindSeparator, $value, 2);
+
+        return array_key_exists($kind, self::kinds()) && ctype_digit($id) ? [$kind, (int) $id] : null;
     }
 
     /**
@@ -68,8 +89,31 @@ final readonly class PageItemTypes
         return $options;
     }
 
+    /**
+     * What a search finds: first the chosen kind, then the others, each of those with its kind behind its name.
+     *
+     * @return array<int|string, string>
+     */
+    public function search(?string $kind, int $limit, string $search): array
+    {
+        $found = $this->options($kind, $limit, $search);
+
+        foreach (self::kinds() as $otherKind => $kindName) {
+            if ($otherKind === $kind) {
+                continue;
+            }
+
+            foreach ($this->options($otherKind, max(0, $limit - count($found)), $search) as $id => $name) {
+                $found[$otherKind . self::KindSeparator . $id] = $name . ' · ' . $kindName;
+            }
+        }
+
+        return $found;
+    }
+
     public function label(?string $kind, mixed $id): ?string
     {
+        [$kind, $id] = self::foundInOtherKind($id) ?? [$kind, $id];
         $page = $this->find($kind, $id);
 
         return $page instanceof Model
@@ -105,7 +149,22 @@ final readonly class PageItemTypes
             return null;
         }
 
-        return $this->query($variation)->whereKey((int) $id)->first();
+        $page = $this->query($variation)->whereKey((int) $id)->first();
+        $language = $this->languageId === null ? null : Language::query()->find($this->languageId);
+
+        if ($page instanceof Pageable && $language instanceof Language) {
+            PageInLanguage::apply($page, $language);
+        }
+
+        return $page;
+    }
+
+    /** The word for a kind, in the language of the panel where there is one. */
+    private static function kindName(string $kind): string
+    {
+        $key = 'capell-navigation::generic.item_kinds.' . $kind;
+
+        return Lang::has($key) ? (string) __($key) : (string) str($kind)->replace(['_', '-'], ' ')->ucfirst();
     }
 
     private function variation(?string $kind): ?PageVariationData

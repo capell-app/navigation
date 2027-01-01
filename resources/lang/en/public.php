@@ -14,4 +14,5 @@ return [
         'menu' => 'Navigation',
         'sub_footer' => 'Footer utility navigation',
     ],
+    'more_under' => 'More under :name',
 ];

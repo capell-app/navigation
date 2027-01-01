@@ -204,9 +204,12 @@ it('sees a new order as a change, and the order of settings inside an item as no
         ->and($navigation->fill(['items' => null])->isDirty('items'))->toBeTrue();
 });
 
-it('lets a long link in the list of menu items break, so that it stays in its box on a phone', function (): void {
+// Outcome: a long address is cut with "…" inside its row on a phone instead of pushing the page sideways
+it('keeps a long link in the list of menu items on one line, with the whole text on the row', function (): void {
     $menu = menuOrderNavigation($this->site, $this->language, $this->pages->values()->all());
     $document = HTMLDocument::createFromString(livewire(EditNavigation::class, ['record' => $menu->getKey()])->html(), LIBXML_NOERROR);
 
-    expect($document->querySelector('[style*="overflow-wrap: anywhere"] .fi-adjacency-list-item'))->toBeInstanceOf(Element::class);
+    expect($document->querySelector('.fi-adjacency-list-item .capell-menu-name')?->getAttribute('title'))->not->toBeEmpty()
+        ->and((string) file_get_contents(dirname(__DIR__, 5) . '/resources/css/menu-items.css'))
+        ->toMatch('/\.capell-menu-address \{[^}]*text-overflow: ellipsis/');
 });

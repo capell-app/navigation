@@ -6,10 +6,10 @@ namespace Capell\Navigation\Actions;
 
 use Capell\Core\Contracts\Pageable;
 use Capell\Navigation\Models\Navigation;
+use Capell\Navigation\Support\PageMenuAccess;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Gate;
 use Lorisleiva\Actions\Concerns\AsFake;
 use Lorisleiva\Actions\Concerns\AsObject;
 
@@ -22,7 +22,7 @@ class BuildPageMenuChoicesAction
     use AsObject;
 
     /**
-     * The menus of the page's site that do not link to it yet and that the person may update,
+     * The menus of the page's site that do not link to it yet and that the person may change from it,
      * keyed by menu key. A menu kept in several languages is one choice holding each copy in
      * one of the page's languages, or shared by every language.
      *
@@ -46,7 +46,7 @@ class BuildPageMenuChoicesAction
             ->whereNotIn('key', $linked)
             ->orderBy('name')
             ->get()
-            ->filter(fn (Navigation $menu): bool => Gate::forUser($actor)->allows('update', $menu))
+            ->filter(fn (Navigation $menu): bool => PageMenuAccess::allows($actor, $menu, $page))
             ->toBase()
             ->groupBy(fn (Navigation $menu): string => (string) $menu->key);
     }

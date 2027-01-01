@@ -72,7 +72,8 @@ final class NavigationPlaces
 
         $target = self::pathTo($items, $path[array_key_last($path)]);
 
-        if ($target !== null) {
+        // Checked here too, not only in options(): a place can be typed by hand, or be older than the setting.
+        if ($target !== null && ! ($kind === self::INSIDE && self::fillsItself($items, $target))) {
             return [
                 'items' => $kind === self::INSIDE
                     ? self::changeLevel($items, $target, static fn (array $level): array => $level + $added)
@@ -84,7 +85,7 @@ final class NavigationPlaces
         foreach (array_reverse(array_slice($path, 0, -1)) as $parent) {
             $level = self::pathTo($items, $parent);
 
-            if ($level !== null) {
+            if ($level !== null && ! self::fillsItself($items, $level)) {
                 return ['items' => self::changeLevel($items, $level, static fn (array $children): array => $children + $added), 'found' => false];
             }
         }
@@ -195,6 +196,32 @@ final class NavigationPlaces
     }
 
     /**
+     * What stands under a moved item still shows to nobody who could not see it in the submenu that the item left.
+     *
+     * @param  Items  $before
+     * @param  Items  $after
+     * @return Items
+     */
+    public static function keepLimitsUnder(array $before, array $after, int|string $key): array
+    {
+        $path = self::pathTo($after, $key);
+
+        if ($path === null) {
+            return $after;
+        }
+
+        $left = array_diff(array_slice(self::pathTo($before, $key) ?? [], 0, -1), $path);
+
+        return self::changeLevel($after, $path, static function (array $children) use ($before, $left): array {
+            foreach (array_reverse($left) as $parent) {
+                $children = array_map(static fn (mixed $child): mixed => self::withLimitsOf($child, self::find($before, $parent), false), $children);
+            }
+
+            return $children;
+        });
+    }
+
+    /**
      * How many items stand under the page, at every level, not counting the page itself.
      *
      * @param  Items  $items
@@ -301,6 +328,19 @@ final class NavigationPlaces
         $position = (int) array_search($key, array_keys($level), true) + 1;
 
         return array_slice($level, 0, $position, true) + $added + array_slice($level, $position, null, true);
+    }
+
+    /**
+     * A submenu that lists its sub-pages by itself stops doing so once it holds an item.
+     *
+     * @param  Items  $items
+     * @param  non-empty-list<array-key>  $path
+     */
+    private static function fillsItself(array $items, array $path): bool
+    {
+        $item = self::find($items, $path[array_key_last($path)]);
+
+        return (bool) data_get($item, 'data.auto_children') && self::children($item) === [];
     }
 
     /** @return Items */

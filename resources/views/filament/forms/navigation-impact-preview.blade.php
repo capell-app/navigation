@@ -1,5 +1,6 @@
 @php
     use Capell\Navigation\Actions\BuildNavigationImpactPreviewAction;
+    use Capell\Navigation\Actions\IsUnusedMenuCopyAction;
     use Capell\Navigation\Models\Navigation;
 
     /** @var Navigation|null $record */
@@ -13,6 +14,10 @@
 @if ($impact === null)
     <p class="text-sm text-gray-500 dark:text-gray-400">
         {{ __('capell-navigation::generic.impact_preview_unavailable') }}
+    </p>
+@elseif (IsUnusedMenuCopyAction::run($record))
+    <p class="text-sm text-gray-500 dark:text-gray-400">
+        {{ __('capell-navigation::generic.impact_preview_unused') }}
     </p>
 @elseif ($impact->pageCount === 0)
     <p class="text-sm text-gray-500 dark:text-gray-400">
